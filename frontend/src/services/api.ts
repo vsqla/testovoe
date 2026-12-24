@@ -50,8 +50,10 @@ export function errorMessage(error: unknown): string {
 
 export const api = {
   me: () => http.get<User>('/auth/me'),
+  authStatus: () =>
+    http.get<{ user: User; profileComplete: boolean; hasAdminProfile: boolean }>('/auth/status'),
   updateProfile: (data: { firstName: string; lastName: string }) =>
-    http.post<User>('/auth/profile', data),
+    http.post<{ accessToken: string; user: User }>('/auth/profile', data),
   requestCode: (phone: string) =>
     http.post<{ phone: string; devCode?: string }>('/auth/request-code', { phone }),
   verifyCode: (data: { phone: string; code: string; firstName?: string; lastName?: string }) =>
@@ -66,6 +68,11 @@ export const api = {
     http.post<{ accessToken: string; user: User; slug: string; calendarUrl: string }>(
       '/admin/register',
       data,
+    ),
+  registerCurrentAdmin: (businessName?: string) =>
+    http.post<{ accessToken: string; user: User; slug: string; calendarUrl: string }>(
+      '/admin/register-current',
+      { businessName },
     ),
   adminMe: () => http.get<AdminMe>('/admin/me'),
   updateSchedule: (data: {

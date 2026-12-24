@@ -26,7 +26,7 @@
 import { ref, watch } from 'vue';
 import { Notify } from 'quasar';
 import { api, errorMessage } from '@/services/api';
-import { authDialog, otpDialog, registerDialog, resolveAuthDialog } from '@/stores/auth';
+import { authDialog, otpDialog, resolveAuthDialog } from '@/stores/auth';
 
 const phone = ref('');
 const loading = ref(false);
@@ -34,7 +34,10 @@ const loading = ref(false);
 watch(
   () => authDialog.visible,
   (visible) => {
-    if (visible) phone.value = '';
+    if (visible) {
+      phone.value = '';
+      otpDialog.registering = false;
+    }
   },
 );
 
@@ -43,9 +46,8 @@ function onHide() {
 }
 
 function openRegister() {
-  registerDialog.role = authDialog.role;
-  registerDialog.visible = true;
-  resolveAuthDialog(false);
+  otpDialog.registering = true;
+  authDialog.visible = true;
 }
 
 async function requestCode() {
@@ -55,7 +57,6 @@ async function requestCode() {
     otpDialog.phone = phone.value;
     otpDialog.role = authDialog.role;
     otpDialog.needsName = false;
-    otpDialog.registering = false;
     otpDialog.firstName = '';
     otpDialog.lastName = '';
     resolveAuthDialog(false);

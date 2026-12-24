@@ -40,3 +40,11 @@ export class RegisterAdminResponseDto {
   @ApiProperty({ example: 'http://localhost:9000/book/a7k2m9px' })
   calendarUrl: string;
 }
+
+export class RegisterCurrentAdminDto {
+  @ApiProperty({ example: 'Салон красоты' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  businessName?: string;
+}

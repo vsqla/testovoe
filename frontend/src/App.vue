@@ -7,11 +7,11 @@
         </q-toolbar-title>
 
         <template v-if="!isHome && auth.adminToken">
-          <q-btn flat dense label="Расписание" to="/admin/schedule" />
-          <q-btn flat dense label="Записи бизнеса" to="/admin/bookings" />
+          <q-btn class="q-ml-sm" flat dense label="Расписание" to="/admin/schedule" />
+          <q-btn class="q-ml-sm" flat dense label="Записи бизнеса" to="/admin/bookings" />
         </template>
-        <q-btn v-if="!isHome && auth.clientToken" flat dense label="Мои записи" to="/client/bookings" />
-        <q-btn v-if="auth.adminToken || auth.clientToken" flat dense label="Выйти" @click="logout" />
+        <q-btn class="q-ml-sm" v-if="!isHome && auth.clientToken" flat dense label="Мои записи" to="/client/bookings" />
+        <q-btn  class="q-ml-sm"v-if="auth.adminToken || auth.clientToken" flat dense label="Выйти" @click="logout" />
       </q-toolbar>
     </q-header>
 
@@ -20,7 +20,6 @@
     </q-page-container>
 
     <AuthDialog />
-    <RegisterDialog />
     <OtpDialog />
     <ProfileDialog />
   </q-layout>
@@ -30,7 +29,6 @@
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AuthDialog from '@/components/AuthDialog.vue';
-import RegisterDialog from '@/components/RegisterDialog.vue';
 import OtpDialog from '@/components/OtpDialog.vue';
 import ProfileDialog from '@/components/ProfileDialog.vue';
 import { api } from '@/services/api';

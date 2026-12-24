@@ -23,11 +23,6 @@ export const authDialog = reactive({
   // message: '',
 });
 
-export const registerDialog = reactive({
-  visible: false,
-  role: 'client' as Role,
-});
-
 export const otpDialog = reactive({
   visible: false,
   role: 'client' as Role,
@@ -43,6 +38,7 @@ export const profileDialog = reactive({
   role: 'client' as Role,
   firstName: '',
   lastName: '',
+  businessName: '',
 });
 
 let authDialogResolve: ((ok: boolean) => void) | null = null;

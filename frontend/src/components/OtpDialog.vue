@@ -90,11 +90,12 @@ async function verify() {
     setSession(otpDialog.role, data.accessToken, data.user);
     applyToken(otpDialog.role);
     otpDialog.visible = false;
-    const incomplete = data.user.firstName === 'Клиент' || !data.user.firstName?.trim();
-    if (incomplete || otpDialog.registering) {
+    const status = (await api.authStatus()).data;
+    if (!status.profileComplete || (otpDialog.role === 'admin' && !status.hasAdminProfile)) {
       profileDialog.role = otpDialog.role;
-      profileDialog.firstName = otpDialog.registering ? otpDialog.firstName : '';
-      profileDialog.lastName = otpDialog.registering ? otpDialog.lastName : '';
+      profileDialog.firstName = otpDialog.registering ? otpDialog.firstName : status.user.firstName === 'Клиент' ? '' : status.user.firstName;
+      profileDialog.lastName = otpDialog.registering ? otpDialog.lastName : status.user.lastName;
+      profileDialog.businessName = '';
       profileDialog.visible = true;
     } else {
       await router.push(otpDialog.role === 'admin' ? '/admin/schedule' : '/client/bookings');

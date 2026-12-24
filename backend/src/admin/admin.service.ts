@@ -91,6 +91,45 @@ export class AdminService {
     };
   }
 
+  registerCurrent(userId: number, businessName?: string) {
+    const existing = this.getProfileByUserId(userId);
+    if (existing) {
+      if (businessName?.trim()) {
+        this.db.db
+          .prepare('UPDATE admin_profiles SET business_name = ? WHERE user_id = ?')
+          .run(businessName.trim(), userId);
+      }
+      const profile = this.getProfileByUserId(userId)!;
+      const user = this.users.getByIdOrFail(userId);
+      return {
+        accessToken: this.jwt.sign({ sub: user.id, phone: user.phone }),
+        user: toUserDto(user),
+        slug: profile.slug,
+        calendarUrl: this.calendarUrl(profile.slug),
+      };
+    }
+
+    const now = new Date().toISOString();
+    let slug = this.generateSlug();
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (!this.db.db.prepare('SELECT 1 FROM admin_profiles WHERE slug = ?').get(slug)) break;
+      slug = this.generateSlug();
+    }
+    const profileInfo = this.db.db
+      .prepare('INSERT INTO admin_profiles (user_id, business_name, slug, created_at) VALUES (?, ?, ?, ?)')
+      .run(userId, businessName?.trim() || null, slug, now);
+    const profileId = Number(profileInfo.lastInsertRowid);
+    this.writeSchedule(profileId, DEFAULT_SCHEDULE, now);
+    const user = this.users.getByIdOrFail(userId);
+    const profile = this.getProfileByUserId(userId)!;
+    return {
+      accessToken: this.jwt.sign({ sub: user.id, phone: user.phone }),
+      user: toUserDto(user),
+      slug: profile.slug,
+      calendarUrl: this.calendarUrl(profile.slug),
+    };
+  }
+
   getProfileByUserId(userId: number): AdminProfileRow | undefined {
     return this.db.db
       .prepare('SELECT * FROM admin_profiles WHERE user_id = ?')

@@ -1,17 +1,17 @@
 <template>
-  <q-page class="q-pa-md">
+  <q-page class="q-px-md">
     <div class="q-mx-auto" style="max-width: 900px">
       <div class="row items-center q-mb-md">
         <div class="text-h5">Мои записи</div>
         <q-space />
-        <q-btn flat dense color="primary" icon="refresh" label="Обновить" @click="load" />
+        <q-btn flat dense icon="refresh" label="Обновить" @click="load" />
       </div>
 
       <q-inner-loading :showing="loading">
         <q-spinner size="32px" color="teal" />
       </q-inner-loading>
 
-      <q-list v-if="!loading" bordered separator class="bg-white rounded-borders">
+      <q-list v-if="!loading" bordered separator class="rounded-borders">
         <q-item v-for="b in bookings" :key="b.id">
           <q-item-section>
             <q-item-label class="text-weight-medium">

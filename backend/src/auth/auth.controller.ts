@@ -13,6 +13,8 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { toUserDto, UsersService } from '../users/users.service';
 import { UserDto } from '../common/dto/user.dto';
 import { UpdateProfileDto } from './dto/profile.dto';
+import { DatabaseService } from '../database/database.service';
+import { JwtService } from '@nestjs/jwt';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -20,6 +22,8 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly users: UsersService,
+    private readonly db: DatabaseService,
+    private readonly jwt: JwtService,
   ) {}
 
   @Post('request-code')
@@ -51,7 +55,26 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth('jwt')
   @ApiOperation({ summary: 'Обновить имя и фамилию текущего пользователя' })
-  profile(@CurrentUser() user: JwtPayload, @Body() dto: UpdateProfileDto): UserDto {
-    return toUserDto(this.users.updateProfile(user.sub, dto.firstName, dto.lastName));
+  profile(@CurrentUser() user: JwtPayload, @Body() dto: UpdateProfileDto) {
+    const updated = this.users.updateProfile(user.sub, dto.firstName, dto.lastName);
+    return {
+      accessToken: this.jwt.sign({ sub: updated.id, phone: updated.phone }),
+      user: toUserDto(updated),
+    };
+  }
+
+  @Get('status')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('jwt')
+  status(@CurrentUser() user: JwtPayload) {
+    const profile = toUserDto(this.users.getByIdOrFail(user.sub));
+    const adminProfile = this.db.db
+      .prepare('SELECT id FROM admin_profiles WHERE user_id = ?')
+      .get(user.sub);
+    return {
+      user: profile,
+      profileComplete: !!profile.firstName?.trim() && profile.firstName !== 'Клиент' && !!profile.lastName?.trim(),
+      hasAdminProfile: !!adminProfile,
+    };
   }
 }

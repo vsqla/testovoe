@@ -2,11 +2,12 @@
   <q-dialog :model-value="profileDialog.visible" persistent>
     <q-card class="profile-dialog-card">
       <q-card-section>
-        <div class="text-h5">Заполните профиль</div>
+        <div class="text-h5">{{ profileDialog.role === 'admin' ? 'Создание бизнеса' : 'Заполните профиль' }}</div>
       </q-card-section>
       <q-form @submit="save" class="q-gutter-md q-pa-md">
         <q-input v-model="profileDialog.firstName" label="Имя" outlined :rules="[required]" />
         <q-input v-model="profileDialog.lastName" label="Фамилия" outlined :rules="[required]" />
+        <q-input v-if="profileDialog.role === 'admin'" v-model="profileDialog.businessName" label="Название бизнеса" outlined :rules="[required]" />
         <q-card-actions align="right">
           <q-btn unelevated type="submit" label="Продолжить" :loading="loading" />
         </q-card-actions>
@@ -20,7 +21,7 @@ import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { Notify } from 'quasar';
 import { api, errorMessage } from '@/services/api';
-import { profileDialog, setSession, auth } from '@/stores/auth';
+import { profileDialog, setSession, applyToken } from '@/stores/auth';
 
 const router = useRouter();
 const loading = ref(false);
@@ -33,7 +34,13 @@ async function save() {
       firstName: profileDialog.firstName,
       lastName: profileDialog.lastName,
     });
-    setSession(profileDialog.role, profileDialog.role === 'admin' ? auth.adminToken! : auth.clientToken!, data);
+    setSession(profileDialog.role, data.accessToken, data.user);
+    applyToken(profileDialog.role);
+    if (profileDialog.role === 'admin') {
+      const created = await api.registerCurrentAdmin(profileDialog.businessName);
+      setSession('admin', created.data.accessToken, created.data.user);
+      applyToken('admin');
+    }
     profileDialog.visible = false;
     await router.push(profileDialog.role === 'admin' ? '/admin/schedule' : '/client/bookings');
   } catch (error) {
