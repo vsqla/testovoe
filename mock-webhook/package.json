@@ -1,0 +1,9 @@
+{
+  "name": "@booking/mock-webhook",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Локальная имитация внешней системы, принимающая webhook о бронированиях",
+  "scripts": {
+    "start": "node index.js"
+  }
+}

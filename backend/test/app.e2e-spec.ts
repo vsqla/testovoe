@@ -1,0 +1,336 @@
+import 'reflect-metadata';
+import { createServer, Server } from 'node:http';
+import { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { createApp } from '../src/app.factory';
+
+process.env.DB_PATH = join(tmpdir(), `booking-e2e-${randomUUID()}.sqlite`);
+process.env.WEBHOOK_SECRET = 'test-secret';
+process.env.SWAGGER_ENABLED = 'true';
+
+interface ReceivedWebhook {
+  event: string;
+  signature?: string;
+  payload: Record<string, any>;
+}
+
+describe('Онлайн-запись (e2e)', () => {
+  let app: INestApplication;
+  let webhookServer: Server;
+  const received: ReceivedWebhook[] = [];
+
+  const nextWorkday = (from: Date, offset = 0): string => {
+    const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
+    let added = 0;
+    while (added <= offset) {
+      d.setUTCDate(d.getUTCDate() + 1);
+      const wd = d.getUTCDay();
+      if (wd !== 0 && wd !== 6) added++;
+    }
+    return d.toISOString().slice(0, 10);
+  };
+  const nextWeekend = (from: Date): string => {
+    const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
+    do {
+      d.setUTCDate(d.getUTCDate() + 1);
+    } while (d.getUTCDay() !== 6);
+    return d.toISOString().slice(0, 10);
+  };
+
+  const authClient = async (phone: string, firstName: string, lastName: string): Promise<string> => {
+    const code = await request(app.getHttpServer())
+      .post('/api/auth/request-code')
+      .send({ phone })
+      .expect(201);
+    expect(code.body.devCode).toBe('0000');
+    const verified = await request(app.getHttpServer())
+      .post('/api/auth/verify-code')
+      .send({ phone, code: '0000', firstName, lastName })
+      .expect(201);
+    return verified.body.accessToken;
+  };
+
+  beforeAll(async () => {
+    webhookServer = createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk) => (body += chunk));
+      req.on('end', () => {
+        received.push({
+          event: String(req.headers['x-event']),
+          signature: String(req.headers['x-signature']),
+          payload: JSON.parse(body),
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end('{"ok":true}');
+      });
+    });
+    await new Promise<void>((resolve) => webhookServer.listen(0, '127.0.0.1', resolve));
+    const port = (webhookServer.address() as AddressInfo).port;
+    process.env.WEBHOOK_URL = `http://127.0.0.1:${port}/webhook`;
+
+    app = await createApp();
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await new Promise<void>((resolve) => webhookServer?.close(() => resolve()));
+  });
+
+  it('генерирует Swagger-документацию из контроллеров', async () => {
+    const res = await request(app.getHttpServer()).get('/api/docs-json').expect(200);
+    expect(res.body.paths['/api/admin/register']).toBeDefined();
+    expect(res.body.paths['/api/bookings']).toBeDefined();
+    expect(res.body.components.schemas.UpdateScheduleDto).toBeDefined();
+    expect(res.body.components.securitySchemes.jwt).toBeDefined();
+  });
+
+  it('полный сценарий: регистрация → расписание → запись → отмена → webhook', async () => {
+    const date = nextWorkday(new Date(), 1);
+    const weekend = nextWeekend(new Date());
+
+    // 1. Регистрация администратора
+    const reg = await request(app.getHttpServer())
+      .post('/api/admin/register')
+      .send({
+        firstName: 'Иван',
+        lastName: 'Петров',
+        phone: '+7 (999) 111-11-11',
+        businessName: 'Салон красоты',
+      })
+      .expect(201);
+    const adminToken = reg.body.accessToken as string;
+    const slug = reg.body.slug as string;
+    expect(reg.body.calendarUrl).toContain(`/book/${slug}`);
+
+    const me = await request(app.getHttpServer())
+      .get('/api/admin/me')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(me.body.schedule).toMatchObject({
+      workingDays: [1, 2, 3, 4, 5],
+      startTime: '09:00',
+      endTime: '18:00',
+      format: 'individual',
+      slotDurationMinutes: 60,
+    });
+
+    // 2. Валидация расписания
+    await request(app.getHttpServer())
+      .put('/api/admin/schedule')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ workingDays: [1], startTime: '09:00', endTime: '18:00', format: 'group' })
+      .expect(400);
+
+    // 3. Публичный календарь и доступность
+    const pub = await request(app.getHttpServer()).get(`/api/public/${slug}`).expect(200);
+    expect(pub.body.businessName).toBe('Салон красоты');
+
+    const slots = await request(app.getHttpServer())
+      .get(`/api/public/${slug}/slots`)
+      .query({ date })
+      .expect(200);
+    expect(slots.body.days[0].workingDay).toBe(true);
+    expect(slots.body.days[0].slots).toHaveLength(9); // 09:00..17:00
+    expect(slots.body.days[0].slots[0]).toEqual({
+      start: '09:00',
+      end: '10:00',
+      capacity: 1,
+      booked: 0,
+      available: 1,
+    });
+
+    const dayOff = await request(app.getHttpServer())
+      .get(`/api/public/${slug}/slots`)
+      .query({ date: weekend })
+      .expect(200);
+    expect(dayOff.body.days[0]).toEqual({ date: weekend, workingDay: false, slots: [] });
+
+    // 4. Подтверждение телефона клиента по 0000
+    await request(app.getHttpServer())
+      .post('/api/auth/verify-code')
+      .send({ phone: '+79992223344', code: '1234' })
+      .expect(400);
+    const clientToken = await authClient('+7 (999) 222-33-44', 'Мария', 'Сидорова');
+    const otherClientToken = await authClient('+79993334455', 'Ольга', 'Иванова');
+
+    // 5. Запись + webhook
+    const bookingPayload = {
+      slug,
+      date,
+      startTime: '10:00',
+      firstName: 'Мария',
+      lastName: 'Сидорова',
+      phone: '+79992223344',
+    };
+    const created = await request(app.getHttpServer())
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${clientToken}`)
+      .send(bookingPayload)
+      .expect(201);
+    expect(created.body).toMatchObject({
+      date,
+      startTime: '10:00',
+      endTime: '11:00',
+      status: 'confirmed',
+      format: 'individual',
+      adminName: 'Иван Петров',
+    });
+
+    const createdWebhook = received.find((r) => r.event === 'booking.created');
+    expect(createdWebhook).toBeDefined();
+    expect(createdWebhook!.payload.client.phone).toBe('79992223344');
+    expect(createdWebhook!.signature).toMatch(/^sha256=[a-f0-9]{64}$/);
+
+    // 6. Защита от перебронирования в индивидуальном формате
+    await request(app.getHttpServer())
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${otherClientToken}`)
+      .send({ ...bookingPayload, phone: '+79993334455', firstName: 'Ольга', lastName: 'Иванова' })
+      .expect(409);
+
+    const afterBook = await request(app.getHttpServer())
+      .get(`/api/public/${slug}/slots`)
+      .query({ date })
+      .expect(200);
+    expect(afterBook.body.days[0].slots[1]).toMatchObject({ start: '10:00', booked: 1, available: 0 });
+
+    // 7. Нельзя отменить чужую запись; своя отмена освобождает слот
+    await request(app.getHttpServer())
+      .delete(`/api/bookings/${created.body.id}`)
+      .set('Authorization', `Bearer ${otherClientToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .delete(`/api/bookings/${created.body.id}`)
+      .set('Authorization', `Bearer ${clientToken}`)
+      .expect(200);
+    expect(received.some((r) => r.event === 'booking.cancelled')).toBe(true);
+
+    const afterCancel = await request(app.getHttpServer())
+      .get(`/api/public/${slug}/slots`)
+      .query({ date })
+      .expect(200);
+    expect(afterCancel.body.days[0].slots[1]).toMatchObject({ booked: 0, available: 1 });
+
+    const clientBookings = await request(app.getHttpServer())
+      .get('/api/client/bookings')
+      .set('Authorization', `Bearer ${clientToken}`)
+      .expect(200);
+    expect(clientBookings.body).toHaveLength(1);
+    expect(clientBookings.body[0].status).toBe('cancelled');
+
+    // 8. Групповой формат: 2 участника OK, 3-й получает 409
+    await request(app.getHttpServer())
+      .put('/api/admin/schedule')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        workingDays: [1, 2, 3, 4, 5],
+        startTime: '09:00',
+        endTime: '18:00',
+        format: 'group',
+        maxParticipants: 2,
+      })
+      .expect(200);
+
+    const thirdClientToken = await authClient('+79994445566', 'Елена', 'Петрова');
+    const groupBooking = (token: string, phone: string, firstName: string) =>
+      request(app.getHttpServer())
+        .post('/api/bookings')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ slug, date, startTime: '12:00', firstName, lastName: 'Тест', phone });
+
+    await groupBooking(clientToken, '+79992223344', 'Мария').expect(201);
+    await groupBooking(otherClientToken, '+79993334455', 'Ольга').expect(201);
+    await groupBooking(thirdClientToken, '+79994445566', 'Елена').expect(409);
+
+    const groupSlots = await request(app.getHttpServer())
+      .get(`/api/public/${slug}/slots`)
+      .query({ date })
+      .expect(200);
+    expect(groupSlots.body.days[0].slots[3]).toMatchObject({
+      start: '12:00',
+      capacity: 2,
+      booked: 2,
+      available: 0,
+    });
+  });
+
+  it('параллельные запросы на последнее место: ровно один успешен', async () => {
+    const date = nextWorkday(new Date(), 2);
+    const reg = await request(app.getHttpServer())
+      .post('/api/admin/register')
+      .send({ firstName: 'Пётр', lastName: 'Смирнов', phone: '+79995556677' })
+      .expect(201);
+    const adminToken = reg.body.accessToken as string;
+    const slug = reg.body.slug as string;
+
+    await request(app.getHttpServer())
+      .put('/api/admin/schedule')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ workingDays: [1, 2, 3, 4, 5, 6, 7], startTime: '09:00', endTime: '10:00', format: 'individual' })
+      .expect(200);
+
+    const t1 = await authClient('+79996667788', 'Анна', 'А');
+    const t2 = await authClient('+79997778899', 'Борис', 'Б');
+    const send = (token: string, phone: string, name: string) =>
+      request(app.getHttpServer())
+        .post('/api/bookings')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ slug, date, startTime: '09:00', firstName: name, lastName: 'Тест', phone });
+
+    const results = await Promise.all([send(t1, '+79996667788', 'Анна'), send(t2, '+79997778899', 'Борис')]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+  });
+
+  it('клиент видит записи к разным администраторам; guards работают', async () => {
+    const date = nextWorkday(new Date(), 3);
+    const clientToken = await authClient('+79998889900', 'Ирина', 'К');
+
+    const first = await request(app.getHttpServer())
+      .post('/api/admin/register')
+      .send({ firstName: 'А', lastName: 'Б', phone: '+79990001122' })
+      .expect(201);
+    const second = await request(app.getHttpServer())
+      .post('/api/admin/register')
+      .send({ firstName: 'В', lastName: 'Г', phone: '+79990002233' })
+      .expect(201);
+
+    for (const [i, reg] of [first, second].entries()) {
+      await request(app.getHttpServer())
+        .put('/api/admin/schedule')
+        .set('Authorization', `Bearer ${reg.body.accessToken}`)
+        .send({ workingDays: [1, 2, 3, 4, 5, 6, 7], startTime: '09:00', endTime: '18:00', format: 'individual' })
+        .expect(200);
+      await request(app.getHttpServer())
+        .post('/api/bookings')
+        .set('Authorization', `Bearer ${clientToken}`)
+        .send({
+          slug: reg.body.slug,
+          date,
+          startTime: i === 0 ? '14:00' : '15:00',
+          firstName: 'Ирина',
+          lastName: 'К',
+          phone: '+79998889900',
+        })
+        .expect(201);
+    }
+
+    const list = await request(app.getHttpServer())
+      .get('/api/client/bookings')
+      .set('Authorization', `Bearer ${clientToken}`)
+      .expect(200);
+    expect(list.body.filter((b: any) => b.status === 'confirmed' && b.date === date)).toHaveLength(2);
+    expect(new Set(list.body.map((b: any) => b.slug)).size).toBe(2);
+
+    await request(app.getHttpServer()).get('/api/client/bookings').expect(401);
+    await request(app.getHttpServer())
+      .get('/api/admin/me')
+      .set('Authorization', `Bearer ${clientToken}`)
+      .expect(403);
+  });
+});

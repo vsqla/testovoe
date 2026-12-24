@@ -1,0 +1,19 @@
+{
+  "name": "booking-service",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "mock-webhook",
+    "frontend"
+  ],
+  "scripts": {
+    "dev:backend": "npm run start:dev -w backend",
+    "dev:mock": "npm run start -w mock-webhook",
+    "dev:frontend": "npm run dev -w frontend",
+    "build:backend": "npm run build -w backend",
+    "build:frontend": "npm run build -w frontend",
+    "test": "npm run test -w backend",
+    "test:e2e": "npm run test:e2e -w backend"
+  }
+}
