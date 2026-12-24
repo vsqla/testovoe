@@ -264,7 +264,7 @@ onMounted(load);
   background: #111;
   color: white;
   padding: 4px;
-  text-align: left;
+  text-align: center;
   overflow: hidden;
 }
 

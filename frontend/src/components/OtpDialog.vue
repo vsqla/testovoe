@@ -1,9 +1,8 @@
 <template>
-  <q-dialog :model-value="otpDialog.visible" @hide="otpDialog.visible = false">
+  <q-dialog :model-value="otpDialog.visible" persistent @hide="otpDialog.visible = false">
     <q-card class="otp-dialog-card">
       <q-card-section>
-        <div class="text-h5">Код подтверждения</div>
-        <div class="text-caption">Введите код из SMS</div>
+        <div class="text-h5">Введите код из SMS</div>
       </q-card-section>
       <q-card-section>
         <div class="otp-input-row">
@@ -23,7 +22,7 @@
         </div>
       </q-card-section>
       <q-card-actions align="right">
-        <q-btn flat label="Отмена" @click="otpDialog.visible = false" />
+        <!-- <q-btn flat label="Отмена" @click="otpDialog.visible = false" /> -->
         <q-btn unelevated :loading="loading" label="Войти" @click="verify" />
       </q-card-actions>
     </q-card>
@@ -113,7 +112,6 @@ async function verify() {
   width: min(440px, calc(100vw - 24px));
   background: rgba(18, 18, 18, 0.96);
   color: white;
-  border: 3px solid white;
   border-radius: 0;
 }
 
@@ -127,7 +125,7 @@ async function verify() {
 .otp-input {
   width: 100%;
   height: 64px;
-  border: 3px solid white;
+  border: 2px solid white;
   background: #111;
   color: white;
   border-radius: 0;

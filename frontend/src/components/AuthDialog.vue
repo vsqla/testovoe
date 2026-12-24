@@ -1,8 +1,8 @@
 <template>
-  <q-dialog :model-value="authDialog.visible" @hide="onHide">
+  <q-dialog persistent :model-value="authDialog.visible" @hide="onHide">
     <q-card class="auth-dialog-card">
       <q-card-section><div class="text-h4">{{ authDialog.title }}</div></q-card-section>
-      <q-form @submit="requestCode" class="q-pa-md">
+      <q-form @submit="requestCode" class="q-px-md">
         <q-input
           v-model="phone"
           label="Телефон"

@@ -56,7 +56,6 @@ async function save() {
   width: min(440px, calc(100vw - 24px));
   background: rgba(18, 18, 18, 0.96);
   color: white;
-  border: 3px solid white;
   border-radius: 0;
 }
 </style>

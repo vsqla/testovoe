@@ -56,14 +56,14 @@ body,
 
 .q-card,
 .q-banner {
-  border: 3px solid white;
+  border: 2px solid white;
   border-radius: 0;
   background: rgba(18, 18, 18, 0.58);
 }
 
 
 .q-menu {
-  border: 3px solid white;
+  border: 2px solid white;
   border-radius: 0;
 }
 
