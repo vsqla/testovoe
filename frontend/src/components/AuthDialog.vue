@@ -5,19 +5,18 @@
       <q-form @submit="requestCode" class="q-pa-md">
         <q-input
           v-model="phone"
-          label="+7 (___) ___-__-__"
+          label="Телефон"
+          standout
           mask="+7 (###) ###-##-##"
           unmasked-value
           outlined
           :rules="[(v: string) => !!v || 'Укажите телефон']"
         />
-        <q-card-actions align="right" class="q-px-none">
-          <q-btn unelevated type="submit" label="Получить код" :loading="loading" />
+        <q-card-actions class="q-px-none justify-between">
+          <q-btn label="Регистрация" @click="openRegister" />
+          <q-btn type="submit" label="Получить код" :loading="loading" />
         </q-card-actions>
       </q-form>
-      <q-card-actions align="left">
-        <q-btn flat label="Регистрация" @click="openRegister" />
-      </q-card-actions>
     </q-card>
   </q-dialog>
 </template>
@@ -74,7 +73,7 @@ async function requestCode() {
   width: min(440px, calc(100vw - 24px));
   background: rgba(18, 18, 18, 0.96);
   color: white;
-  border: 3px solid white;
+  border: 2px solid white;
   border-radius: 0;
 }
 </style>

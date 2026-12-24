@@ -1,5 +1,5 @@
 <template>
-  <q-page class="q-px-md">
+  <q-page class="q-py-md">
     <div class="q-mx-auto" style="max-width: 900px">
       <div class="row items-center q-mb-md">
         <div class="text-h5">Мои записи</div>

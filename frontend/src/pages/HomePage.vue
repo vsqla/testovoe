@@ -1,16 +1,16 @@
 <template>
-  <q-page class="home-page q-pa-md row items-stretch justify-center" style="gap: 2rem">
+  <q-page class="home-page q-pa-md row items-stretch justify-center">
     <q-card class="account-card" clickable @click="openLogin('admin')">
-      <q-card-section class="row items-center">
-        <q-icon name="storefront" size="48px" />
-        <div class="text-h5">Я преподаватель</div>
+      <q-card-section class="flex column items-center">
+        <q-icon name="storefront" size="4rem" />
+        <div class="text-h4">Я преподаватель</div>
       </q-card-section>
     </q-card>
 
     <q-card class="account-card" clickable @click="openLogin('client')">
-      <q-card-section class="row items-center ">
-        <q-icon name="person_pin_circle" size="48px" />
-        <div class="text-h5">Я ученик</div>
+      <q-card-section class="flex column items-center">
+        <q-icon name="person_pin_circle" size="4rem" />
+        <div class="text-h4">Я ученик</div>
       </q-card-section>
     </q-card>
   </q-page>
@@ -32,14 +32,19 @@ async function openLogin(role: Role) {
 <style scoped>
 .account-card {
   flex: 1 1 0;
-  min-width: 280px;
-  min-height: 120px;
+  text-align: center;
+  gap: 1rem;
+  justify-content: center;
+  flex-basis: 280px;
   display: flex;
   align-items: center;
 }
 
 .home-page {
   height: calc(100dvh - 16px);
+  padding: 1rem;
+  box-sizing: border-box;
+  gap: 1rem;
 }
 
 @media (orientation: landscape) and (max-height: 500px) {

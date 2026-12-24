@@ -72,10 +72,6 @@ body,
   border-radius: 0 !important;
 }
 
-.q-btn {
-  border: 2px solid white;
-}
-
 .q-field__control {
   background: #111;
   color: white;
