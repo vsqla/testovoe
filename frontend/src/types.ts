@@ -6,13 +6,17 @@ export interface User {
   createdAt: string;
 }
 
-export interface Schedule {
-  workingDays: number[];
+export interface ScheduleDay {
+  date: string;
   startTime: string;
   endTime: string;
+}
+
+export interface Schedule {
   format: 'individual' | 'group';
   maxParticipants: number | null;
   slotDurationMinutes: number;
+  days: ScheduleDay[];
 }
 
 export interface AdminProfile {

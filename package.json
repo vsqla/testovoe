@@ -8,8 +8,11 @@
     "frontend"
   ],
   "scripts": {
-    "dev:backend": "npm run start:dev -w backend",
+    "build": "npm run build:backend && npm run build:frontend",
+    "start": "npm run start -w backend",
+    "dev": "npm run build:frontend && npm run dev:backend",
     "dev:mock": "npm run start -w mock-webhook",
+    "dev:backend": "npm run start:dev -w backend",
     "dev:frontend": "npm run dev -w frontend",
     "build:backend": "npm run build -w backend",
     "build:frontend": "npm run build -w frontend",

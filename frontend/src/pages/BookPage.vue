@@ -24,14 +24,21 @@
                 <div class="text-subtitle1 q-mb-sm">Выберите дату</div>
                 <q-date
                   v-model="selectedDate"
+                  mask="YYYY-MM-DD"
                   :options="dateOptions"
                   :locale="ruLocale"
                   minimal
                   landscape
                   class="full-width"
+                  @update:model-value="onSelectDate"
                 />
                 <div class="text-caption text-grey-6 q-mt-sm">
-                  Доступные дни: {{ workingDaysLabels }}
+                  <template v-if="selectedScheduleDay">
+                    Рабочие часы {{ selectedDate }}: {{ selectedScheduleDay.startTime }}–{{ selectedScheduleDay.endTime }}
+                  </template>
+                  <template v-else>
+                    Даты и часы записи задаёт мастер
+                  </template>
                 </div>
               </q-card-section>
             </q-card>
@@ -153,25 +160,31 @@ const ruLocale = {
   monthsShort: 'Янв_Фев_Мар_Апр_Май_Июн_Июл_Авг_Сен_Окт_Ноя_Дек'.split('_'),
 };
 
-const dayNames = ['', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-const workingDaysLabels = computed(() =>
-  (publicAdmin.value?.schedule.workingDays || []).map((d) => dayNames[d]).join(', '),
-);
-
 const selectedDay = computed(() => days.value.find((d) => d.date === selectedDate.value));
+const selectedScheduleDay = computed(() =>
+  publicAdmin.value?.schedule.days.find((d) => d.date === selectedDate.value),
+);
 
 const required = (v: string) => !!v?.trim() || 'Обязательное поле';
 
-function isoWeekday(date: string): number {
-  const [y, m, d] = date.split('-').map(Number);
-  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  return wd === 0 ? 7 : wd;
+function dateOptions(date: string): boolean {
+  const iso = date.replace(/\//g, '-'); // QDate передаёт options в формате YYYY/MM/DD
+  const today = new Date().toISOString().slice(0, 10);
+  if (iso < today) return false;
+  return !!publicAdmin.value?.schedule.days.some((d) => d.date === iso);
 }
 
-function dateOptions(date: string): boolean {
-  const today = new Date().toISOString().slice(0, 10);
-  if (date < today) return false;
-  return !!publicAdmin.value?.schedule.workingDays.includes(isoWeekday(date));
+async function onSelectDate(date: string) {
+  selectedDate.value = date;
+  try {
+    const { data } = await api.publicSlots(slug, { date });
+    const day = data.days[0];
+    const idx = days.value.findIndex((d) => d.date === date);
+    if (idx >= 0) days.value[idx] = day;
+    else days.value.push(day);
+  } catch (error) {
+    Notify.create({ type: 'negative', message: errorMessage(error) });
+  }
 }
 
 async function loadSlots() {

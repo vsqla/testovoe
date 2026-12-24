@@ -29,11 +29,14 @@
     <q-page-container>
       <router-view />
     </q-page-container>
+
+    <AuthDialog />
   </q-layout>
 </template>
 
 <script setup lang="ts">
 import { useRouter } from 'vue-router';
+import AuthDialog from '@/components/AuthDialog.vue';
 import { auth, clearSession, type Role } from '@/stores/auth';
 
 const router = useRouter();

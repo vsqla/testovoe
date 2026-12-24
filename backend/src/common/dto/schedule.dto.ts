@@ -1,18 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { SLOT_DURATION_MINUTES } from '../time';
+import { ScheduleDayDto } from './schedule-day.dto';
 
 export type BookingFormat = 'individual' | 'group';
 
 export class ScheduleDto {
-  @ApiProperty({ example: [1, 2, 3, 4, 5], description: 'ISO дни недели: 1=Пн ... 7=Вс' })
-  workingDays: number[];
-
-  @ApiProperty({ example: '09:00' })
-  startTime: string;
-
-  @ApiProperty({ example: '18:00' })
-  endTime: string;
-
   @ApiProperty({ enum: ['individual', 'group'], example: 'individual' })
   format: BookingFormat;
 
@@ -25,4 +17,10 @@ export class ScheduleDto {
 
   @ApiProperty({ example: SLOT_DURATION_MINUTES, description: 'Фиксированная длительность слота (минуты)' })
   slotDurationMinutes: number;
+
+  @ApiProperty({
+    type: [ScheduleDayDto],
+    description: 'Рабочие календарные даты с часами. Даты вне списка считаются выходными.',
+  })
+  days: ScheduleDayDto[];
 }

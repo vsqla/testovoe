@@ -8,12 +8,36 @@ import type {
   User,
 } from '@/types';
 
+export type AuthRole = 'admin' | 'client';
+
 export const http = axios.create({ baseURL: '/api' });
 
-export function setAuthToken(token: string | null): void {
+let activeRole: AuthRole | null = null;
+let unauthorizedHandler: ((role: AuthRole | null) => void) | null = null;
+
+export function setAuthToken(token: string | null, role: AuthRole | null = null): void {
+  activeRole = token ? role : null;
   if (token) http.defaults.headers.common.Authorization = `Bearer ${token}`;
   else delete http.defaults.headers.common.Authorization;
 }
+
+export function setUnauthorizedHandler(handler: (role: AuthRole | null) => void): void {
+  unauthorizedHandler = handler;
+}
+
+http.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (
+      axios.isAxiosError(error) &&
+      error.response?.status === 401 &&
+      error.config?.headers?.Authorization
+    ) {
+      unauthorizedHandler?.(activeRole);
+    }
+    return Promise.reject(error);
+  },
+);
 
 export function errorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
@@ -42,11 +66,9 @@ export const api = {
     ),
   adminMe: () => http.get<AdminMe>('/admin/me'),
   updateSchedule: (data: {
-    workingDays: number[];
-    startTime: string;
-    endTime: string;
     format: 'individual' | 'group';
     maxParticipants?: number;
+    days: { date: string; startTime: string; endTime: string }[];
   }) => http.put<Schedule>('/admin/schedule', data),
   adminBookings: () => http.get<Booking[]>('/admin/bookings'),
 

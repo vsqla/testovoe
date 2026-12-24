@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import { auth } from '@/stores/auth';
+import { auth, applyToken, clearSession, type Role } from '@/stores/auth';
+import { setUnauthorizedHandler } from '@/services/api';
 import HomePage from '@/pages/HomePage.vue';
 import AdminRegisterPage from '@/pages/AdminRegisterPage.vue';
 import AdminLoginPage from '@/pages/AdminLoginPage.vue';
@@ -24,11 +25,30 @@ export const router = createRouter({
   ],
 });
 
+export const loginPath = (role: Role): string =>
+  role === 'admin' ? '/admin/login' : '/client/login';
+
+export function safeRedirect(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')
+    ? value
+    : fallback;
+}
+
 router.beforeEach((to) => {
-  const role = to.meta.role as 'admin' | 'client' | undefined;
-  if (role) {
-    const token = role === 'admin' ? auth.adminToken : auth.clientToken;
-    if (!token) return role === 'admin' ? '/admin/login' : '/client/login';
+  const role = to.meta.role as Role | undefined;
+  if (role && !(role === 'admin' ? auth.adminToken : auth.clientToken)) {
+    return { path: loginPath(role), query: { redirect: to.fullPath } };
   }
   return true;
+});
+
+// Просроченный/недействительный токен: сбрасываем сессию и уводим на логин с возвратом
+setUnauthorizedHandler((role) => {
+  if (!role) return;
+  clearSession(role);
+  applyToken(auth.clientToken ? 'client' : auth.adminToken ? 'admin' : null);
+  const current = router.currentRoute.value;
+  if (current.meta.role === role) {
+    void router.replace({ path: loginPath(role), query: { redirect: current.fullPath } });
+  }
 });

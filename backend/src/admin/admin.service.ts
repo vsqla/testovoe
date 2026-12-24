@@ -9,8 +9,8 @@ import { randomBytes } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
 import { UsersService, toUserDto } from '../users/users.service';
 import { normalizePhone } from '../common/phone';
-import { parseSchedule, ScheduleRow } from '../common/schedule';
-import { isTimeString, timeToMinutes } from '../common/time';
+import { parseSchedule, ScheduleDayRow, ScheduleRow } from '../common/schedule';
+import { isTimeString, isValidDate, timeToMinutes } from '../common/time';
 import { BOOKING_SELECT, BookingJoinRow, toBookingDto } from '../common/booking-row';
 import { BookingDto } from '../common/dto/booking.dto';
 import { ScheduleDto } from '../common/dto/schedule.dto';
@@ -30,10 +30,8 @@ export interface AdminProfileRow {
 }
 
 const DEFAULT_SCHEDULE: UpdateScheduleDto = {
-  workingDays: [1, 2, 3, 4, 5],
-  startTime: '09:00',
-  endTime: '18:00',
   format: 'individual',
+  days: [],
 };
 
 @Injectable()
@@ -45,7 +43,7 @@ export class AdminService {
   ) {}
 
   calendarUrl(slug: string): string {
-    const base = (process.env.APP_BASE_URL || 'http://localhost:9000').replace(/\/$/, '');
+    const base = (process.env.APP_BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
     return `${base}/book/${slug}`;
   }
 
@@ -112,7 +110,10 @@ export class AdminService {
       .prepare('SELECT * FROM schedules WHERE admin_profile_id = ?')
       .get(adminProfileId) as ScheduleRow | undefined;
     if (!row) throw new NotFoundException('Расписание не настроено');
-    return parseSchedule(row);
+    const days = this.db.db
+      .prepare('SELECT * FROM schedule_days WHERE schedule_id = ? ORDER BY day_date')
+      .all(row.id) as ScheduleDayRow[];
+    return parseSchedule(row, days);
   }
 
   getMe(userId: number): AdminMeResponseDto {
@@ -138,22 +139,33 @@ export class AdminService {
   }
 
   private validateSchedule(dto: UpdateScheduleDto): void {
-    const days = Array.from(new Set(dto.workingDays)).sort((a, b) => a - b);
-    dto.workingDays = days;
-    if (!isTimeString(dto.startTime) || !isTimeString(dto.endTime)) {
-      throw new BadRequestException('Некорректный формат времени (ожидается HH:mm)');
-    }
-    const start = timeToMinutes(dto.startTime);
-    const end = timeToMinutes(dto.endTime);
-    if (end <= start) {
-      throw new BadRequestException('Время окончания должно быть позже времени начала');
-    }
-    if ((end - start) % 60 !== 0) {
-      throw new BadRequestException('Рабочий интервал должен быть кратен 60 минутам');
-    }
     if (dto.format === 'group' && (!dto.maxParticipants || dto.maxParticipants < 1)) {
       throw new BadRequestException('Для группового формата укажите maxParticipants >= 1');
     }
+
+    const seen = new Set<string>();
+    for (const day of dto.days) {
+      if (!isValidDate(day.date)) {
+        throw new BadRequestException(`Некорректная дата: ${day.date} (ожидается YYYY-MM-DD)`);
+      }
+      if (seen.has(day.date)) {
+        throw new BadRequestException(`Дата ${day.date} указана несколько раз`);
+      }
+      seen.add(day.date);
+
+      if (!isTimeString(day.startTime) || !isTimeString(day.endTime)) {
+        throw new BadRequestException(`Некорректное время для ${day.date} (ожидается HH:mm)`);
+      }
+      const start = timeToMinutes(day.startTime);
+      const end = timeToMinutes(day.endTime);
+      if (end <= start) {
+        throw new BadRequestException(`Время окончания должно быть позже начала для ${day.date}`);
+      }
+      if ((end - start) % 60 !== 0) {
+        throw new BadRequestException(`Рабочий интервал для ${day.date} должен быть кратен 60 минутам`);
+      }
+    }
+    dto.days.sort((a, b) => a.date.localeCompare(b.date));
   }
 
   private writeSchedule(
@@ -164,25 +176,28 @@ export class AdminService {
     const maxParticipants = dto.format === 'group' ? dto.maxParticipants ?? 1 : null;
     this.db.db
       .prepare(
-        `INSERT INTO schedules (admin_profile_id, working_days, start_time, end_time, format, max_participants, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO schedules (admin_profile_id, format, max_participants, updated_at)
+         VALUES (?, ?, ?, ?)
          ON CONFLICT(admin_profile_id) DO UPDATE SET
-           working_days = excluded.working_days,
-           start_time = excluded.start_time,
-           end_time = excluded.end_time,
            format = excluded.format,
            max_participants = excluded.max_participants,
            updated_at = excluded.updated_at`,
       )
-      .run(
-        adminProfileId,
-        JSON.stringify(dto.workingDays),
-        dto.startTime,
-        dto.endTime,
-        dto.format,
-        maxParticipants,
-        now,
-      );
+      .run(adminProfileId, dto.format, maxParticipants, now);
+
+    const scheduleId = (
+      this.db.db
+        .prepare('SELECT id FROM schedules WHERE admin_profile_id = ?')
+        .get(adminProfileId) as { id: number }
+    ).id;
+
+    this.db.db.prepare('DELETE FROM schedule_days WHERE schedule_id = ?').run(scheduleId);
+    const insertDay = this.db.db.prepare(
+      'INSERT INTO schedule_days (schedule_id, day_date, start_time, end_time) VALUES (?, ?, ?, ?)',
+    );
+    for (const day of dto.days) {
+      insertDay.run(scheduleId, day.date, day.startTime, day.endTime);
+    }
   }
 
   private toProfileDto(row: AdminProfileRow): AdminProfileDto {

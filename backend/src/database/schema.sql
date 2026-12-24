@@ -14,16 +14,29 @@ CREATE TABLE IF NOT EXISTS admin_profiles (
   created_at TEXT NOT NULL
 );
 
+-- Общие настройки расписания: формат и вместимость слота.
+-- Рабочие даты и часы хранятся отдельно в schedule_days.
 CREATE TABLE IF NOT EXISTS schedules (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   admin_profile_id INTEGER NOT NULL UNIQUE REFERENCES admin_profiles(id),
-  working_days TEXT NOT NULL,
-  start_time TEXT NOT NULL,
-  end_time TEXT NOT NULL,
   format TEXT NOT NULL CHECK (format IN ('individual', 'group')),
   max_participants INTEGER,
   updated_at TEXT NOT NULL
 );
+
+-- Календарные рабочие дни: каждая дата со своими часами.
+-- Дата, отсутствующая в этой таблице, считается выходной.
+CREATE TABLE IF NOT EXISTS schedule_days (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  schedule_id INTEGER NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+  day_date TEXT NOT NULL,
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL,
+  UNIQUE (schedule_id, day_date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_schedule_days_date
+  ON schedule_days(schedule_id, day_date);
 
 CREATE TABLE IF NOT EXISTS bookings (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

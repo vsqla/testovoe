@@ -4,6 +4,7 @@ import { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { createApp } from '../src/app.factory';
@@ -17,6 +18,8 @@ interface ReceivedWebhook {
   signature?: string;
   payload: Record<string, any>;
 }
+
+const day = (date: string, startTime: string, endTime: string) => ({ date, startTime, endTime });
 
 describe('Онлайн-запись (e2e)', () => {
   let app: INestApplication;
@@ -86,11 +89,29 @@ describe('Онлайн-запись (e2e)', () => {
     expect(res.body.paths['/api/admin/register']).toBeDefined();
     expect(res.body.paths['/api/bookings']).toBeDefined();
     expect(res.body.components.schemas.UpdateScheduleDto).toBeDefined();
+    expect(res.body.components.schemas.ScheduleDayDto).toBeDefined();
     expect(res.body.components.securitySchemes.jwt).toBeDefined();
   });
 
-  it('полный сценарий: регистрация → расписание → запись → отмена → webhook', async () => {
+  it('отдаёт статику Quasar и SPA-fallback, не перехватывая /api', async () => {
+    const index = join(__dirname, '..', '..', 'frontend', 'dist', 'index.html');
+    if (!existsSync(index)) return; // фронт не собран — проверка статики пропускается
+    const html = await request(app.getHttpServer()).get('/').expect(200);
+    expect(html.headers['content-type']).toContain('text/html');
+    expect(html.text).toContain('<div id="app">');
+
+    const spa = await request(app.getHttpServer()).get('/book/any-slug').expect(200);
+    expect(spa.text).toContain('<div id="app">');
+
+    const api404 = await request(app.getHttpServer()).get('/api/not-found').expect(404);
+    expect(api404.text).not.toContain('<div id="app">');
+
+    await request(app.getHttpServer()).get('/assets/missing.js').expect(404);
+  });
+
+  it('полный сценарий: регистрация → расписание по датам → запись → отмена → webhook', async () => {
     const date = nextWorkday(new Date(), 1);
+    const date2 = nextWorkday(new Date(), 2);
     const weekend = nextWeekend(new Date());
 
     // 1. Регистрация администратора
@@ -112,23 +133,51 @@ describe('Онлайн-запись (e2e)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
     expect(me.body.schedule).toMatchObject({
-      workingDays: [1, 2, 3, 4, 5],
-      startTime: '09:00',
-      endTime: '18:00',
       format: 'individual',
+      maxParticipants: 1,
       slotDurationMinutes: 60,
+      days: [],
     });
 
     // 2. Валидация расписания
     await request(app.getHttpServer())
       .put('/api/admin/schedule')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ workingDays: [1], startTime: '09:00', endTime: '18:00', format: 'group' })
+      .send({ format: 'group', days: [day(date, '09:00', '18:00')] })
       .expect(400);
 
-    // 3. Публичный календарь и доступность
+    await request(app.getHttpServer())
+      .put('/api/admin/schedule')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        format: 'individual',
+        days: [day(date, '09:00', '18:00'), day(date, '10:00', '15:00')],
+      })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .put('/api/admin/schedule')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ format: 'individual', days: [day(date, '18:00', '09:00')] })
+      .expect(400);
+
+    // 3. Разные часы на разные календарные даты + выходной по отсутствию даты
+    const updated = await request(app.getHttpServer())
+      .put('/api/admin/schedule')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        format: 'individual',
+        days: [day(date2, '10:00', '15:00'), day(date, '09:00', '18:00')],
+      })
+      .expect(200);
+    expect(updated.body.days).toEqual([
+      day(date, '09:00', '18:00'),
+      day(date2, '10:00', '15:00'),
+    ]);
+
     const pub = await request(app.getHttpServer()).get(`/api/public/${slug}`).expect(200);
     expect(pub.body.businessName).toBe('Салон красоты');
+    expect(pub.body.schedule.days).toHaveLength(2);
 
     const slots = await request(app.getHttpServer())
       .get(`/api/public/${slug}/slots`)
@@ -144,6 +193,18 @@ describe('Онлайн-запись (e2e)', () => {
       available: 1,
     });
 
+    const otherDaySlots = await request(app.getHttpServer())
+      .get(`/api/public/${slug}/slots`)
+      .query({ date: date2 })
+      .expect(200);
+    expect(otherDaySlots.body.days[0].slots.map((s: any) => s.start)).toEqual([
+      '10:00',
+      '11:00',
+      '12:00',
+      '13:00',
+      '14:00',
+    ]);
+
     const dayOff = await request(app.getHttpServer())
       .get(`/api/public/${slug}/slots`)
       .query({ date: weekend })
@@ -157,6 +218,20 @@ describe('Онлайн-запись (e2e)', () => {
       .expect(400);
     const clientToken = await authClient('+7 (999) 222-33-44', 'Мария', 'Сидорова');
     const otherClientToken = await authClient('+79993334455', 'Ольга', 'Иванова');
+
+    // Время вне рабочего окна конкретной даты запрещено
+    await request(app.getHttpServer())
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${clientToken}`)
+      .send({
+        slug,
+        date: date2,
+        startTime: '09:00',
+        firstName: 'Мария',
+        lastName: 'Сидорова',
+        phone: '+79992223344',
+      })
+      .expect(400);
 
     // 5. Запись + webhook
     const bookingPayload = {
@@ -229,11 +304,9 @@ describe('Онлайн-запись (e2e)', () => {
       .put('/api/admin/schedule')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        workingDays: [1, 2, 3, 4, 5],
-        startTime: '09:00',
-        endTime: '18:00',
         format: 'group',
         maxParticipants: 2,
+        days: [day(date, '09:00', '18:00'), day(date2, '10:00', '15:00')],
       })
       .expect(200);
 
@@ -261,7 +334,7 @@ describe('Онлайн-запись (e2e)', () => {
   });
 
   it('параллельные запросы на последнее место: ровно один успешен', async () => {
-    const date = nextWorkday(new Date(), 2);
+    const date = nextWorkday(new Date(), 0);
     const reg = await request(app.getHttpServer())
       .post('/api/admin/register')
       .send({ firstName: 'Пётр', lastName: 'Смирнов', phone: '+79995556677' })
@@ -272,7 +345,7 @@ describe('Онлайн-запись (e2e)', () => {
     await request(app.getHttpServer())
       .put('/api/admin/schedule')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ workingDays: [1, 2, 3, 4, 5, 6, 7], startTime: '09:00', endTime: '10:00', format: 'individual' })
+      .send({ format: 'individual', days: [day(date, '09:00', '10:00')] })
       .expect(200);
 
     const t1 = await authClient('+79996667788', 'Анна', 'А');
@@ -304,7 +377,7 @@ describe('Онлайн-запись (e2e)', () => {
       await request(app.getHttpServer())
         .put('/api/admin/schedule')
         .set('Authorization', `Bearer ${reg.body.accessToken}`)
-        .send({ workingDays: [1, 2, 3, 4, 5, 6, 7], startTime: '09:00', endTime: '18:00', format: 'individual' })
+        .send({ format: 'individual', days: [day(date, '09:00', '18:00')] })
         .expect(200);
       await request(app.getHttpServer())
         .post('/api/bookings')

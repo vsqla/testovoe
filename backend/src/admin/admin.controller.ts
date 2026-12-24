@@ -30,7 +30,7 @@ export class AdminController {
   }
 
   @Put('schedule')
-  @ApiOperation({ summary: 'Настроить рабочие дни, время и формат записи (слот 60 мин)' })
+  @ApiOperation({ summary: 'Настроить рабочие календарные даты с часами и формат записи (слот 60 мин)' })
   @ApiResponse({ status: 200, type: ScheduleDto })
   @ApiResponse({ status: 400, description: 'Некорректное расписание' })
   updateSchedule(
