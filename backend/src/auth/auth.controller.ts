@@ -12,6 +12,7 @@ import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { toUserDto, UsersService } from '../users/users.service';
 import { UserDto } from '../common/dto/user.dto';
+import { UpdateProfileDto } from './dto/profile.dto';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -44,5 +45,13 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Не авторизован' })
   me(@CurrentUser() user: JwtPayload): UserDto {
     return toUserDto(this.users.getByIdOrFail(user.sub));
+  }
+
+  @Post('profile')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('jwt')
+  @ApiOperation({ summary: 'Обновить имя и фамилию текущего пользователя' })
+  profile(@CurrentUser() user: JwtPayload, @Body() dto: UpdateProfileDto): UserDto {
+    return toUserDto(this.users.updateProfile(user.sub, dto.firstName, dto.lastName));
   }
 }

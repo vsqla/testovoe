@@ -36,10 +36,45 @@ export class DatabaseService implements OnModuleDestroy {
 
     const schema = readFileSync(join(__dirname, 'schema.sql'), 'utf8');
     this.db.exec(schema);
+    this.removeScheduleDayUniqueConstraint();
 
     if (hasLegacySchedule) {
       this.migrateLegacySchedules();
     }
+  }
+
+  private removeScheduleDayUniqueConstraint(): void {
+    const indexes = this.db
+      .prepare("PRAGMA index_list('schedule_days')")
+      .all() as Array<{ name: string; unique: number }>;
+    const uniqueIndex = indexes.find((index) => index.unique);
+    if (!uniqueIndex) return;
+
+    const columns = this.db
+      .prepare(`PRAGMA index_info('${uniqueIndex.name}')`)
+      .all() as Array<{ name: string }>;
+    if (
+      columns.length !== 2 ||
+      columns[0]?.name !== 'schedule_id' ||
+      columns[1]?.name !== 'day_date'
+    ) return;
+
+    this.db.exec('ALTER TABLE schedule_days RENAME TO schedule_days_legacy');
+    this.db.exec(`
+      CREATE TABLE schedule_days (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        schedule_id INTEGER NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+        day_date TEXT NOT NULL,
+        start_time TEXT NOT NULL,
+        end_time TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_schedule_days_date ON schedule_days(schedule_id, day_date);
+    `);
+    this.db.exec(`
+      INSERT INTO schedule_days (id, schedule_id, day_date, start_time, end_time)
+      SELECT id, schedule_id, day_date, start_time, end_time FROM schedule_days_legacy;
+      DROP TABLE schedule_days_legacy;
+    `);
   }
 
   /** Атомарная транзакция с немедленной блокировкой записи (защита от перебронирования). */

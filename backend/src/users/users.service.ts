@@ -44,6 +44,13 @@ export class UsersService {
     return user;
   }
 
+  updateProfile(userId: number, firstName: string, lastName: string): UserRow {
+    this.db.db
+      .prepare('UPDATE users SET first_name = ?, last_name = ? WHERE id = ?')
+      .run(firstName.trim(), lastName.trim(), userId);
+    return this.getByIdOrFail(userId);
+  }
+
   create(phone: string, firstName: string, lastName: string): UserRow {
     const normalized = normalizePhone(phone);
     const now = new Date().toISOString();

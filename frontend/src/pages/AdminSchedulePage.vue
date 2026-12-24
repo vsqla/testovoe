@@ -1,318 +1,206 @@
 <template>
-  <q-page class="q-pa-md">
-    <div class="q-mx-auto" style="max-width: 920px">
-      <div class="text-h5 q-mb-md">Настройка расписания</div>
+  <q-page class="schedule-page q-pa-sm">
+    <div class="schedule-wrap">
+      <div class="row items-center justify-between q-mb-sm">
+        <div class="text-h5">Расписание</div>
+      </div>
 
-      <q-inner-loading :showing="loading">
-        <q-spinner size="36px" color="primary" />
-      </q-inner-loading>
+      <q-card flat bordered>
+        <q-card-section>
+          <div class="row items-center justify-between q-mb-sm">
+            <q-btn flat dense icon="chevron_left" @click="changeMonth(-1)" />
+            <div class="text-h6">{{ monthTitle }}</div>
+            <q-btn flat dense icon="chevron_right" @click="changeMonth(1)" />
+          </div>
 
-      <template v-if="!loading">
-        <q-card flat bordered>
-          <q-card-section class="q-gutter-md">
-            <div>
-              <div class="text-subtitle2 q-mb-sm">Формат записи</div>
-              <q-option-group
-                v-model="form.format"
-                :options="[
-                  { label: 'Индивидуальный — один клиент на время', value: 'individual' },
-                  { label: 'Групповой — несколько клиентов на время', value: 'group' },
-                ]"
-                type="radio"
-                color="primary"
-              />
-              <q-input
-                v-if="form.format === 'group'"
-                v-model.number="form.maxParticipants"
-                label="Максимальное количество участников"
-                type="number"
-                min="1"
-                max="100"
-                outlined
-                dense
-                style="max-width: 320px"
-                class="q-mt-sm"
-              />
-            </div>
-            <div class="text-caption text-grey-7">
-              Длительность записи фиксирована — 60 минут. Часы задаются отдельно для каждой календарной даты;
-              даты без настроек считаются выходными.
-            </div>
-          </q-card-section>
-        </q-card>
+          <div class="calendar-grid weekdays">
+            <div v-for="name in weekdayNames" :key="name">{{ name }}</div>
+          </div>
+          <div class="calendar-grid">
+            <button
+              v-for="date in calendarDates"
+              :key="date.key"
+              type="button"
+              class="calendar-day"
+              :class="{ 'other-month': date.month !== monthIndex, working: rangesFor(date.key).length }"
+              @click="openDay(date.key)"
+            >
+              <span class="day-number">{{ date.day }}</span>
+              <span v-if="rangesFor(date.key).length" class="range-count">
+                {{ rangesFor(date.key).length }} {{ rangesFor(date.key).length === 1 ? 'окно' : 'окон' }}
+              </span>
+            </button>
+          </div>
+        </q-card-section>
+      </q-card>
 
-        <q-card flat bordered class="q-mt-md">
-          <q-card-section>
-            <div class="text-subtitle1">Рабочие календарные даты и часы</div>
-            <div class="text-caption text-grey-7 q-mt-xs">
-              Добавьте нужные даты вручную или диапазоном, затем при необходимости измените часы отдельной даты
-              или удалите её (выходной).
-            </div>
-          </q-card-section>
+      <q-card flat bordered class="q-mt-sm">
+        <q-card-section class="q-gutter-sm">
+          <div class="text-subtitle2">Формат записи</div>
+          <q-option-group
+            v-model="form.format"
+            :options="[
+              { label: 'Индивидуальная запись', value: 'individual' },
+              { label: 'Групповая запись', value: 'group' },
+            ]"
+            type="radio"
+          />
+          <q-input
+            v-if="form.format === 'group'"
+            v-model.number="form.maxParticipants"
+            type="number"
+            min="1"
+            max="100"
+            label="Максимум участников"
+            dense
+            outlined
+            style="max-width: 220px"
+          />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn unelevated color="primary" label="Сохранить" :loading="saving" @click="save" />
+        </q-card-actions>
+      </q-card>
 
-          <q-separator />
-
-          <q-card-section class="q-gutter-md">
-            <div class="text-subtitle2">Добавить одну дату</div>
-            <div class="row items-center q-gutter-sm">
-              <q-input v-model="single.date" type="date" label="Дата" outlined dense style="width: 180px" />
-              <q-input v-model="single.startTime" type="time" label="Начало" outlined dense style="width: 140px" />
-              <q-input v-model="single.endTime" type="time" label="Окончание" outlined dense style="width: 140px" />
-              <q-btn unelevated color="primary" icon="add" label="Добавить" no-caps @click="addSingle" />
-            </div>
-
-            <q-separator />
-
-            <div class="text-subtitle2">Добавить диапазон дат</div>
-            <div class="row items-center q-gutter-sm">
-              <q-input v-model="range.from" type="date" label="С" outlined dense style="width: 180px" />
-              <q-input v-model="range.to" type="date" label="По" outlined dense style="width: 180px" />
-              <q-input v-model="range.startTime" type="time" label="Начало" outlined dense style="width: 140px" />
-              <q-input v-model="range.endTime" type="time" label="Окончание" outlined dense style="width: 140px" />
-            </div>
-            <div class="row items-center q-gutter-md q-mt-sm">
-              <div>
-                <div class="text-caption text-grey-7 q-mb-xs">Дни недели в диапазоне</div>
-                <q-btn-group push>
-                  <q-btn
-                    v-for="day in dayOptions"
-                    :key="day.value"
-                    :label="day.label"
-                    push
-                    no-caps
-                    :color="range.weekdays.includes(day.value) ? 'primary' : 'grey-5'"
-                    :text-color="range.weekdays.includes(day.value) ? 'white' : 'grey-8'"
-                    @click="toggleRangeWeekday(day.value)"
-                  />
-                </q-btn-group>
-              </div>
-              <q-checkbox
-                v-model="range.overwrite"
-                label="Перезаписать часы уже добавленных дат"
-                dense
-              />
-              <q-btn unelevated color="teal" icon="date_range" label="Сформировать даты" no-caps @click="addRange" />
-            </div>
-          </q-card-section>
-
-          <q-separator />
-
-          <q-card-section>
-            <div class="row items-center q-mb-sm">
-              <div class="text-subtitle2">Настроенные даты: {{ days.length }}</div>
-              <q-space />
-              <q-btn
-                v-if="days.length"
-                flat
-                dense
-                color="negative"
-                icon="delete_sweep"
-                label="Очистить все"
-                @click="clearDays"
-              />
-            </div>
-
-            <div v-if="!days.length" class="text-grey-7 text-body2 q-py-sm">
-              Пока нет ни одной рабочей даты. Добавьте дату или диапазон выше.
-            </div>
-
-            <q-list v-else bordered separator class="rounded-borders">
-              <q-item v-for="day in days" :key="day.date" dense>
-                <q-item-section avatar style="min-width: 150px">
-                  <q-icon name="event_available" color="primary" size="18px" class="q-mr-xs" />
-                  {{ day.date }}
-                </q-item-section>
-                <q-item-section>
-                  <div class="row items-center q-gutter-sm">
-                    <q-input
-                      v-model="day.startTime"
-                      type="time"
-                      outlined
-                      dense
-                      hide-bottom-space
-                      style="width: 115px"
-                      aria-label="Начало"
-                    />
-                    <span>—</span>
-                    <q-input
-                      v-model="day.endTime"
-                      type="time"
-                      outlined
-                      dense
-                      hide-bottom-space
-                      style="width: 115px"
-                      aria-label="Окончание"
-                    />
-                  </div>
-                </q-item-section>
-                <q-item-section side>
-                  <q-btn flat dense color="negative" icon="delete_outline" @click="removeDay(day.date)">
-                    <q-tooltip>Сделать выходной</q-tooltip>
-                  </q-btn>
-                </q-item-section>
-              </q-item>
-            </q-list>
-          </q-card-section>
-
-          <q-card-actions align="right">
-            <q-btn
-              unelevated
-              color="primary"
-              label="Сохранить расписание"
-              :loading="saving"
-              :disable="!days.length"
-              @click="save"
-            />
-          </q-card-actions>
-        </q-card>
-
-        <q-card v-if="adminProfile" flat bordered class="q-mt-md bg-blue-1">
-          <q-card-section>
-            <div class="text-subtitle1">Ссылка на ваш календарь</div>
-            <div class="row items-center q-gutter-sm q-mt-sm">
-              <q-input :model-value="adminProfile.calendarUrl" readonly outlined dense class="col" />
-              <q-btn color="primary" icon="content_copy" label="Копировать" @click="copyLink" />
-              <q-btn flat color="primary" icon="open_in_new" label="Открыть" :href="adminProfile.calendarUrl" target="_blank" />
-            </div>
-          </q-card-section>
-        </q-card>
-
-        <q-card v-if="preview.length" flat bordered class="q-mt-md">
-          <q-card-section>
-            <div class="text-subtitle1 q-mb-sm">Доступные слоты (ближайшие дни)</div>
-            <div v-for="day in preview" :key="day.date" class="q-mb-sm">
-              <div class="text-caption text-weight-medium">{{ day.date }}</div>
-              <div v-if="!day.workingDay" class="text-caption text-grey-6">Выходной</div>
-              <div v-else class="row q-gutter-xs q-mt-xs">
-                <q-chip
-                  v-for="slot in day.slots"
-                  :key="slot.start"
-                  dense
-                  :color="slot.available > 0 ? 'positive' : 'grey-5'"
-                  text-color="white"
-                >
-                  {{ slot.start }} · {{ slot.available > 0 ? `свободно ${slot.available}` : 'занято' }}
-                </q-chip>
-              </div>
-            </div>
-          </q-card-section>
-        </q-card>
-      </template>
     </div>
+
+    <q-dialog v-model="dayDialog" maximized>
+      <q-card class="day-dialog-card">
+        <q-card-section class="row items-center justify-between">
+          <div class="text-h6">{{ editDate }}</div>
+          <q-btn flat dense icon="close" v-close-popup />
+        </q-card-section>
+        <q-card-section class="q-gutter-md">
+          <div class="hour-grid">
+            <q-btn
+              v-for="hour in 23"
+              :key="hour - 1"
+              :color="selectedHours[hour - 1] ? 'primary' : 'grey-8'"
+              :label="`${String(hour - 1).padStart(2, '0')}:00`"
+              @click="selectedHours[hour - 1] = !selectedHours[hour - 1]"
+            />
+          </div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Сделать выходным" color="negative" @click="clearEditDate" />
+          <q-btn unelevated label="Готово" color="primary" @click="applyEditDate" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-inner-loading :showing="loading">
+      <q-spinner size="36px" color="primary" />
+    </q-inner-loading>
   </q-page>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { Notify } from 'quasar';
 import { api, errorMessage } from '@/services/api';
 import { applyToken, withAuth } from '@/stores/auth';
-import { datesInRange, isoWeekday } from '@/utils/date';
-import type { AdminProfile, DaySlots, Schedule, ScheduleDay } from '@/types';
+import type { Schedule, ScheduleDay } from '@/types';
 
 const loading = ref(true);
 const saving = ref(false);
-const adminProfile = ref<AdminProfile | null>(null);
-const preview = ref<DaySlots[]>([]);
 const days = ref<ScheduleDay[]>([]);
+const form = reactive({ format: 'individual' as 'individual' | 'group', maxParticipants: 1 });
+const today = new Date();
+const year = ref(today.getFullYear());
+const monthIndex = ref(today.getMonth());
+const dayDialog = ref(false);
+const editDate = ref('');
+const editRanges = ref<Array<{ startTime: string; endTime: string }>>([]);
+const selectedHours = ref(Array.from({ length: 23 }, () => false));
+const weekdayNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
-const dayOptions = [
-  { label: 'Пн', value: 1 },
-  { label: 'Вт', value: 2 },
-  { label: 'Ср', value: 3 },
-  { label: 'Чт', value: 4 },
-  { label: 'Пт', value: 5 },
-  { label: 'Сб', value: 6 },
-  { label: 'Вс', value: 7 },
-];
+const monthTitle = computed(() =>
+  new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(new Date(year.value, monthIndex.value, 1)),
+);
 
-const form = reactive({
-  format: 'individual' as 'individual' | 'group',
-  maxParticipants: 1 as number,
+function pad(value: number) {
+  return String(value).padStart(2, '0');
+}
+
+function dateKey(date: Date) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+const calendarDates = computed(() => {
+  const first = new Date(year.value, monthIndex.value, 1);
+  const mondayOffset = (first.getDay() + 6) % 7;
+  const start = new Date(year.value, monthIndex.value, 1 - mondayOffset);
+  return Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(start);
+    date.setDate(start.getDate() + index);
+    return { key: dateKey(date), day: date.getDate(), month: date.getMonth(), date };
+  });
 });
 
-const single = reactive({ date: '', startTime: '09:00', endTime: '18:00' });
-const range = reactive({
-  from: '',
-  to: '',
-  startTime: '09:00',
-  endTime: '18:00',
-  weekdays: [1, 2, 3, 4, 5] as number[],
-  overwrite: true,
-});
-
-function toggleRangeWeekday(value: number) {
-  range.weekdays = range.weekdays.includes(value)
-    ? range.weekdays.filter((d) => d !== value)
-    : [...range.weekdays, value].sort((a, b) => a - b);
+function changeMonth(delta: number) {
+  const next = new Date(year.value, monthIndex.value + delta, 1);
+  year.value = next.getFullYear();
+  monthIndex.value = next.getMonth();
 }
 
-function sortDays() {
-  days.value.sort((a, b) => a.date.localeCompare(b.date));
+function rangesFor(date: string) {
+  return days.value.filter((day) => day.date === date).map((day) => ({
+    startTime: day.startTime,
+    endTime: day.endTime,
+  }));
 }
 
-function addSingle() {
-  if (!single.date) {
-    Notify.create({ type: 'warning', message: 'Выберите дату' });
-    return;
-  }
-  const entry: ScheduleDay = {
-    date: single.date,
-    startTime: single.startTime,
-    endTime: single.endTime,
-  };
-  mergeDays([entry], true);
-}
-
-function addRange() {
-  const dates = datesInRange(range.from, range.to).filter((d) =>
-    range.weekdays.includes(isoWeekday(d)),
+function openDay(date: string) {
+  editDate.value = date;
+  selectedHours.value = Array.from({ length: 23 }, (_, hour) =>
+    rangesFor(date).some((range) => {
+      const start = Number(range.startTime.slice(0, 2));
+      const end = Number(range.endTime.slice(0, 2));
+      return hour >= start && hour < end && hour < 23;
+    }),
   );
-  if (!dates.length) {
-    Notify.create({ type: 'warning', message: 'В диапазоне нет дат с выбранными днями недели' });
-    return;
-  }
-  mergeDays(
-    dates.map((date) => ({ date, startTime: range.startTime, endTime: range.endTime })),
-    range.overwrite,
-  );
-  Notify.create({ type: 'positive', message: `Добавлено дат: ${dates.length}` });
+  dayDialog.value = true;
 }
 
-function mergeDays(incoming: ScheduleDay[], overwrite: boolean) {
-  const byDate = new Map(days.value.map((d) => [d.date, { ...d }]));
-  for (const day of incoming) {
-    if (overwrite || !byDate.has(day.date)) {
-      byDate.set(day.date, { ...day });
+function applyEditDate() {
+  editRanges.value = [];
+  let start: number | null = null;
+  for (let hour = 0; hour <= 23; hour++) {
+    if (hour < 23 && selectedHours.value[hour] && start === null) start = hour;
+    if (start !== null && (hour === 23 || !selectedHours.value[hour])) {
+      editRanges.value.push({
+        startTime: `${String(start).padStart(2, '0')}:00`,
+        endTime: `${String(hour).padStart(2, '0')}:00`,
+      });
+      start = null;
     }
   }
-  days.value = [...byDate.values()];
-  sortDays();
+  days.value = days.value.filter((day) => day.date !== editDate.value);
+  for (const range of editRanges.value) {
+    if (range.startTime && range.endTime) {
+      days.value.push({ date: editDate.value, startTime: range.startTime, endTime: range.endTime });
+    }
+  }
+  days.value.sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+  dayDialog.value = false;
 }
 
-function removeDay(date: string) {
-  days.value = days.value.filter((d) => d.date !== date);
+function clearEditDate() {
+  selectedHours.value = Array.from({ length: 23 }, () => false);
+  applyEditDate();
 }
 
-function clearDays() {
-  days.value = [];
-}
-
-function applySchedule(s: Schedule) {
-  form.format = s.format;
-  form.maxParticipants = s.maxParticipants ?? 1;
-  days.value = s.days.map((d) => ({ ...d }));
-  sortDays();
+function applySchedule(schedule: Schedule) {
+  form.format = schedule.format;
+  form.maxParticipants = schedule.maxParticipants ?? 1;
+  days.value = schedule.days.map((day) => ({ ...day }));
 }
 
 async function load() {
-  loading.value = true;
   applyToken('admin');
   try {
     const { data } = await api.adminMe();
-    adminProfile.value = data.adminProfile;
     applySchedule(data.schedule);
-    await loadPreview();
   } catch (error) {
     Notify.create({ type: 'negative', message: errorMessage(error) });
   } finally {
@@ -320,34 +208,20 @@ async function load() {
   }
 }
 
-async function loadPreview() {
-  if (!adminProfile.value) return;
-  const { data } = await api.publicSlots(adminProfile.value.slug, {});
-  preview.value = data.days.slice(0, 7);
-}
-
 async function save() {
   saving.value = true;
   try {
-    const data = await withAuth(
-      'admin',
-      async () => {
-        applyToken('admin');
-        const { data } = await api.updateSchedule({
-          format: form.format,
-          maxParticipants: form.format === 'group' ? form.maxParticipants : undefined,
-          days: days.value.map((d) => ({ date: d.date, startTime: d.startTime, endTime: d.endTime })),
-        });
-        return data;
-      },
-      {
-        title: 'Вход для сохранения',
-        message: 'Войдите по номеру телефона, чтобы сохранить расписание',
-      },
-    );
+    const data = await withAuth('admin', async () => {
+      applyToken('admin');
+      const { data } = await api.updateSchedule({
+        format: form.format,
+        maxParticipants: form.format === 'group' ? form.maxParticipants : undefined,
+        days: days.value,
+      });
+      return data;
+    });
     if (!data) return;
     applySchedule(data);
-    await loadPreview();
     Notify.create({ type: 'positive', message: 'Расписание сохранено' });
   } catch (error) {
     Notify.create({ type: 'negative', message: errorMessage(error) });
@@ -356,15 +230,112 @@ async function save() {
   }
 }
 
-async function copyLink() {
-  if (!adminProfile.value) return;
-  try {
-    await navigator.clipboard.writeText(adminProfile.value.calendarUrl);
-    Notify.create({ type: 'positive', message: 'Ссылка скопирована' });
-  } catch {
-    Notify.create({ message: 'Скопируйте ссылку вручную из поля выше' });
+onMounted(load);
+</script>
+
+<style scoped>
+.schedule-page,
+.schedule-wrap {
+  width: 100%;
+  min-width: 0;
+}
+
+.schedule-wrap {
+  max-width: 980px;
+  margin: 0 auto;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.weekdays {
+  text-align: center;
+  font-size: 0.75rem;
+  margin-bottom: 4px;
+}
+
+.calendar-day {
+  min-width: 0;
+  min-height: clamp(52px, 10vw, 96px);
+  border: 1px solid white;
+  border-radius: 0;
+  background: #111;
+  color: white;
+  padding: 4px;
+  text-align: left;
+  overflow: hidden;
+}
+
+.calendar-day.other-month {
+  opacity: 0.45;
+}
+
+.calendar-day.working {
+  background: #18351f;
+}
+
+.day-number {
+  font-weight: 700;
+}
+
+.range-count {
+  display: block;
+  font-size: clamp(0.55rem, 1.5vw, 0.72rem);
+  margin-top: 8px;
+}
+
+.day-dialog-card {
+  width: min(560px, 100%);
+  max-height: 100dvh;
+  overflow: auto;
+}
+
+.range-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.hour-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.hour-grid .q-btn {
+  min-width: 0;
+  padding: 4px 2px;
+  font-size: 0.75rem;
+}
+
+@media (max-width: 600px) {
+  .hour-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
-onMounted(load);
-</script>
+@media (max-width: 600px), (orientation: landscape) and (max-height: 500px) {
+  .schedule-page {
+    padding: 4px !important;
+  }
+
+  .calendar-card :deep(.q-card__section) {
+    padding: 6px;
+  }
+
+  .calendar-day {
+    min-height: clamp(42px, 13vh, 70px);
+  }
+
+  .range-count {
+    margin-top: 2px;
+  }
+
+  .range-row {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

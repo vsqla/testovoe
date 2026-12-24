@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { AdminService } from '../admin/admin.service';
 import { DatabaseService } from '../database/database.service';
 import { UsersService } from '../users/users.service';
-import { capacityOf, dayWindowOf } from '../common/schedule';
+import { capacityOf, dayWindowsOf } from '../common/schedule';
 import {
   addDays,
   generateSlotStarts,
@@ -61,10 +61,10 @@ export class SlotsService {
     const profile = this.admin.getProfileBySlug(slug);
     const capacity = capacityOf(schedule);
     const days: DaySlotsDto[] = dates.map((d) => {
-      const window = dayWindowOf(schedule, d);
-      if (!window) return { date: d, workingDay: false, slots: [] };
+      const windows = dayWindowsOf(schedule, d);
+      if (!windows.length) return { date: d, workingDay: false, slots: [] };
 
-      const starts = generateSlotStarts(window);
+      const starts = [...new Set(windows.flatMap((window) => generateSlotStarts(window)))].sort();
       const counts = new Map<string, number>();
       if (starts.length > 0) {
         const rows = this.db.db
@@ -100,11 +100,11 @@ export class SlotsService {
     if (!isTimeString(startTime)) {
       throw new BadRequestException('Некорректное время (ожидается HH:mm)');
     }
-    const window = dayWindowOf(schedule, date);
-    if (!window) {
+    const windows = dayWindowsOf(schedule, date);
+    if (!windows.length) {
       throw new BadRequestException('Этот день не является рабочим');
     }
-    if (!generateSlotStarts(window).includes(startTime)) {
+    if (!windows.some((window) => generateSlotStarts(window).includes(startTime))) {
       throw new BadRequestException('Выбранное время не соответствует расписанию на эту дату');
     }
   }

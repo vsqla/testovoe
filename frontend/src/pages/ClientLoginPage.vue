@@ -2,10 +2,7 @@
   <q-page class="q-pa-md flex flex-center">
     <q-card style="max-width: 440px; width: 100%" flat bordered>
       <q-card-section>
-        <div class="text-h5">Вход клиента</div>
-        <div class="text-caption text-grey-7 q-mt-xs">
-          После входа будут доступны все ваши записи и отмена
-        </div>
+        <div class="text-h5">Вход</div>
       </q-card-section>
 
       <q-form @submit="step === 1 ? requestCode() : verify()" class="q-gutter-md q-px-md">
@@ -15,20 +12,15 @@
           mask="+7 (###) ###-##-##"
           unmasked-value
           outlined
-          dense
           :disable="step === 2"
           :rules="[(v: string) => !!v || 'Укажите телефон']"
         />
 
         <template v-if="step === 2">
-          <q-banner rounded class="bg-blue-1 text-primary">
-            Тестовый код подтверждения: <b>0000</b>
-          </q-banner>
           <q-input
             v-model="code"
             label="Код из SMS"
             outlined
-            dense
             maxlength="4"
             autofocus
             :rules="[(v: string) => v.length === 4 || 'Введите 4 цифры']"

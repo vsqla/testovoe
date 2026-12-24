@@ -31,8 +31,7 @@ CREATE TABLE IF NOT EXISTS schedule_days (
   schedule_id INTEGER NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
   day_date TEXT NOT NULL,
   start_time TEXT NOT NULL,
-  end_time TEXT NOT NULL,
-  UNIQUE (schedule_id, day_date)
+  end_time TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_schedule_days_date

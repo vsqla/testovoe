@@ -49,6 +49,9 @@ export function errorMessage(error: unknown): string {
 }
 
 export const api = {
+  me: () => http.get<User>('/auth/me'),
+  updateProfile: (data: { firstName: string; lastName: string }) =>
+    http.post<User>('/auth/profile', data),
   requestCode: (phone: string) =>
     http.post<{ phone: string; devCode?: string }>('/auth/request-code', { phone }),
   verifyCode: (data: { phone: string; code: string; firstName?: string; lastName?: string }) =>

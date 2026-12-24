@@ -20,7 +20,29 @@ export const authDialog = reactive({
   visible: false,
   role: 'client' as Role,
   title: '',
-  message: '',
+  // message: '',
+});
+
+export const registerDialog = reactive({
+  visible: false,
+  role: 'client' as Role,
+});
+
+export const otpDialog = reactive({
+  visible: false,
+  role: 'client' as Role,
+  phone: '',
+  needsName: false,
+  firstName: '',
+  lastName: '',
+  registering: false,
+});
+
+export const profileDialog = reactive({
+  visible: false,
+  role: 'client' as Role,
+  firstName: '',
+  lastName: '',
 });
 
 let authDialogResolve: ((ok: boolean) => void) | null = null;
@@ -64,8 +86,7 @@ export function requireAuth(
   if (isLoggedIn(role)) return Promise.resolve(true);
   return new Promise((resolve) => {
     authDialog.role = role;
-    authDialog.title = options?.title ?? (role === 'admin' ? 'Вход администратора' : 'Вход клиента');
-    authDialog.message = options?.message ?? 'Войдите по номеру телефона, чтобы продолжить';
+    authDialog.title = 'Вход';
     authDialog.visible = true;
     authDialogResolve = resolve;
   });

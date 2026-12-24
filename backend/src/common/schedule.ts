@@ -37,3 +37,9 @@ export function dayWindowOf(schedule: ScheduleDto, date: string): TimeWindow | n
   const day = schedule.days.find((d) => d.date === date);
   return day ? { startTime: day.startTime, endTime: day.endTime } : null;
 }
+
+export function dayWindowsOf(schedule: ScheduleDto, date: string): TimeWindow[] {
+  return schedule.days
+    .filter((day) => day.date === date)
+    .map((day) => ({ startTime: day.startTime, endTime: day.endTime }));
+}
