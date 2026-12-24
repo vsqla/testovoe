@@ -52,16 +52,23 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { Notify } from 'quasar';
 import { api, errorMessage } from '@/services/api';
 import { applyToken, auth, clearSession, setSession } from '@/stores/auth';
 
 const router = useRouter();
+const route = useRoute();
 const phone = ref('');
 const code = ref('');
 const step = ref<1 | 2>(1);
 const loading = ref(false);
+
+function safeRedirect(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')
+    ? value
+    : fallback;
+}
 
 async function requestCode() {
   loading.value = true;
@@ -82,14 +89,14 @@ async function verify() {
     setSession('admin', data.accessToken, data.user);
     applyToken('admin');
     await api.adminMe();
-    await router.push('/admin/schedule');
+    await router.push(safeRedirect(route.query.redirect, '/admin/schedule'));
   } catch (error) {
     clearSession('admin');
     applyToken(auth.clientToken ? 'client' : null);
     Notify.create({
       type: 'negative',
       message: errorMessage(error).includes('бизнес')
-        ? errorMessage(error)
+        ? 'Бизнес для этого номера не найден. Зарегистрируйте бизнес'
         : 'Этот номер не зарегистрирован как администратор',
     });
   } finally {

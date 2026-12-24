@@ -51,16 +51,23 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { Notify } from 'quasar';
 import { api, errorMessage } from '@/services/api';
 import { setSession } from '@/stores/auth';
 
 const router = useRouter();
+const route = useRoute();
 const phone = ref('');
 const code = ref('');
 const step = ref<1 | 2>(1);
 const loading = ref(false);
+
+function safeRedirect(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')
+    ? value
+    : fallback;
+}
 
 async function requestCode() {
   loading.value = true;
@@ -79,7 +86,7 @@ async function verify() {
   try {
     const { data } = await api.verifyCode({ phone: phone.value, code: code.value });
     setSession('client', data.accessToken, data.user);
-    await router.push('/client/bookings');
+    await router.push(safeRedirect(route.query.redirect, '/client/bookings'));
   } catch (error) {
     Notify.create({ type: 'negative', message: errorMessage(error) });
   } finally {

@@ -30,7 +30,7 @@ http.interceptors.response.use(
   (error) => {
     if (
       axios.isAxiosError(error) &&
-      error.response?.status === 401 &&
+      (error.response?.status === 401 || error.response?.status === 403) &&
       error.config?.headers?.Authorization
     ) {
       unauthorizedHandler?.(activeRole);

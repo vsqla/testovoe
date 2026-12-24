@@ -206,7 +206,7 @@
 import { onMounted, reactive, ref } from 'vue';
 import { Notify } from 'quasar';
 import { api, errorMessage } from '@/services/api';
-import { applyToken } from '@/stores/auth';
+import { applyToken, withAuth } from '@/stores/auth';
 import { datesInRange, isoWeekday } from '@/utils/date';
 import type { AdminProfile, DaySlots, Schedule, ScheduleDay } from '@/types';
 
@@ -329,12 +329,23 @@ async function loadPreview() {
 async function save() {
   saving.value = true;
   try {
-    applyToken('admin');
-    const { data } = await api.updateSchedule({
-      format: form.format,
-      maxParticipants: form.format === 'group' ? form.maxParticipants : undefined,
-      days: days.value.map((d) => ({ date: d.date, startTime: d.startTime, endTime: d.endTime })),
-    });
+    const data = await withAuth(
+      'admin',
+      async () => {
+        applyToken('admin');
+        const { data } = await api.updateSchedule({
+          format: form.format,
+          maxParticipants: form.format === 'group' ? form.maxParticipants : undefined,
+          days: days.value.map((d) => ({ date: d.date, startTime: d.startTime, endTime: d.endTime })),
+        });
+        return data;
+      },
+      {
+        title: 'Вход для сохранения',
+        message: 'Войдите по номеру телефона, чтобы сохранить расписание',
+      },
+    );
+    if (!data) return;
     applySchedule(data);
     await loadPreview();
     Notify.create({ type: 'positive', message: 'Расписание сохранено' });

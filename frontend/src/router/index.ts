@@ -35,20 +35,31 @@ export function safeRedirect(value: unknown, fallback: string): string {
 }
 
 router.beforeEach((to) => {
+  if (to.path === '/') {
+    if (auth.adminToken) return '/admin/schedule';
+    if (auth.clientToken) return '/client/bookings';
+  }
+
+  if (to.path === '/admin/login' && auth.adminToken) return '/admin/schedule';
+  if (to.path === '/client/login' && auth.clientToken) return '/client/bookings';
+
   const role = to.meta.role as Role | undefined;
-  if (role && !(role === 'admin' ? auth.adminToken : auth.clientToken)) {
-    return { path: loginPath(role), query: { redirect: to.fullPath } };
+  if (role) {
+    const loggedIn = role === 'admin' ? !!auth.adminToken : !!auth.clientToken;
+    if (!loggedIn) {
+      return { path: '/', replace: true };
+    }
   }
   return true;
 });
 
-// Просроченный/недействительный токен: сбрасываем сессию и уводим на логин с возвратом
+// Просроченный/недействительный токен: сбрасываем роль и уводим на главную
 setUnauthorizedHandler((role) => {
   if (!role) return;
   clearSession(role);
   applyToken(auth.clientToken ? 'client' : auth.adminToken ? 'admin' : null);
   const current = router.currentRoute.value;
   if (current.meta.role === role) {
-    void router.replace({ path: loginPath(role), query: { redirect: current.fullPath } });
+    void router.replace({ path: '/', replace: true });
   }
 });
