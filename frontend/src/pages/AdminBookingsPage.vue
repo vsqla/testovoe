@@ -1,5 +1,5 @@
 <template>
-  <q-page class="q-pa-md">
+  <q-page class="q-pa-lg">
     <div class="q-mx-auto" style="max-width: 900px">
       <div class="text-h5 q-mb-md">Записи в вашем календаре</div>
       <q-inner-loading :showing="loading">

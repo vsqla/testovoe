@@ -1,15 +1,15 @@
 <template>
-  <q-page class="home-page q-pa-md row items-stretch justify-center">
+  <q-page class="home-page q-pa-lg row items-stretch justify-center">
     <q-card class="account-card" clickable @click="openLogin('admin')">
       <q-card-section class="flex column items-center">
-        <q-icon name="storefront" size="4rem" />
+        <q-icon name="school" size="4rem" />
         <div class="text-h4">Я преподаватель</div>
       </q-card-section>
     </q-card>
 
     <q-card class="account-card" clickable @click="openLogin('client')">
       <q-card-section class="flex column items-center">
-        <q-icon name="person_pin_circle" size="4rem" />
+        <q-icon name="person" size="4rem" />
         <div class="text-h4">Я ученик</div>
       </q-card-section>
     </q-card>

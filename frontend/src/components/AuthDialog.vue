@@ -1,8 +1,11 @@
 <template>
   <q-dialog persistent :model-value="authDialog.visible" @hide="onHide">
     <q-card class="auth-dialog-card">
-      <q-card-section><div class="text-h4">{{ authDialog.title }}</div></q-card-section>
-      <q-form @submit="requestCode" class="q-px-md">
+      <q-card-section class="row items-start justify-between q-py-xs q-pr-xs">
+        <div class="text-h4 q-pl-none q-pt-sm">{{ authDialog.title }}</div>
+        <q-btn icon="close" outline dense aria-label="Закрыть" @click="closeDialog" />
+      </q-card-section>
+      <q-form @submit="requestCode" class="q-px-sm">
         <q-input
           v-model="phone"
           label="Телефон"
@@ -13,8 +16,8 @@
           :rules="[(v: string) => !!v || 'Укажите телефон']"
         />
         <q-card-actions class="q-px-none justify-between">
-          <q-btn label="Регистрация" @click="openRegister" />
-          <q-btn type="submit" label="Получить код" :loading="loading" />
+          <q-btn outline label="Регистрация" @click="openRegister" />
+          <q-btn outline type="submit" label="Получить код" :loading="loading" />
         </q-card-actions>
       </q-form>
     </q-card>
@@ -44,9 +47,13 @@ function onHide() {
   resolveAuthDialog(false);
 }
 
+function closeDialog() {
+  resolveAuthDialog(false);
+}
+
 function openRegister() {
   otpDialog.registering = true;
-  authDialog.visible = true;
+  void requestCode();
 }
 
 async function requestCode() {

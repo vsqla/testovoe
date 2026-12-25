@@ -1,8 +1,9 @@
 <template>
   <q-dialog :model-value="profileDialog.visible" persistent>
     <q-card class="profile-dialog-card">
-      <q-card-section>
+      <q-card-section class="row items-start justify-between q-pb-none">
         <div class="text-h5">{{ profileDialog.role === 'admin' ? 'Создание бизнеса' : 'Заполните профиль' }}</div>
+        <q-btn icon="close" flat round dense aria-label="Закрыть" @click="profileDialog.visible = false" />
       </q-card-section>
       <q-form @submit="save" class="q-gutter-md q-pa-md">
         <q-input v-model="profileDialog.firstName" label="Имя" outlined :rules="[required]" />

@@ -68,7 +68,7 @@
       <q-card class="day-dialog-card">
         <q-card-section class="row items-center justify-between">
           <div class="text-h6">{{ editDate }}</div>
-          <q-btn flat dense icon="close" v-close-popup />
+          <q-btn icon="close" flat round dense aria-label="Закрыть" v-close-popup />
         </q-card-section>
         <q-card-section class="q-gutter-md">
           <div class="hour-grid">
@@ -278,6 +278,7 @@ onMounted(load);
 
 .day-number {
   font-weight: 700;
+  font-size: clamp(0.75rem, 2vw, 1rem);
 }
 
 .range-count {

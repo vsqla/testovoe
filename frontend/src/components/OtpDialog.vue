@@ -1,8 +1,9 @@
 <template>
   <q-dialog :model-value="otpDialog.visible" persistent @hide="otpDialog.visible = false">
     <q-card class="otp-dialog-card">
-      <q-card-section>
+      <q-card-section class="row items-start justify-between q-pb-none">
         <div class="text-h5">Введите код из SMS</div>
+        <q-btn icon="close" flat round dense aria-label="Закрыть" @click="otpDialog.visible = false" />
       </q-card-section>
       <q-card-section>
         <div class="otp-input-row">
@@ -22,7 +23,6 @@
         </div>
       </q-card-section>
       <q-card-actions align="right">
-        <!-- <q-btn flat label="Отмена" @click="otpDialog.visible = false" /> -->
         <q-btn unelevated :loading="loading" label="Войти" @click="verify" />
       </q-card-actions>
     </q-card>
@@ -56,6 +56,7 @@ function onInput(index: number, event: Event) {
   const value = (event.target as HTMLInputElement).value.replace(/\D/g, '').slice(-1);
   digits.value[index] = value;
   if (value && index < 3) inputs.value[index + 1]?.focus();
+  if (digits.value.every(Boolean)) void verify();
 }
 
 function onKeydown(index: number, event: KeyboardEvent) {
@@ -72,6 +73,7 @@ async function onPaste(event: ClipboardEvent) {
   digits.value = Array.from({ length: 4 }, (_, index) => pasted[index] ?? '');
   await nextTick();
   inputs.value[Math.min(pasted.length, 3)]?.focus();
+  if (pasted.length === 4) void verify();
 }
 
 async function verify() {

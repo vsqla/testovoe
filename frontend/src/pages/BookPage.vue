@@ -1,5 +1,5 @@
 <template>
-  <q-page class="q-pa-md">
+  <q-page class="q-pa-lg">
     <div class="q-mx-auto" style="max-width: 860px">
       <q-inner-loading :showing="loading">
         <q-spinner size="36px" color="primary" />
@@ -76,11 +76,14 @@
 
       <q-dialog v-model="dialog" persistent>
         <q-card style="min-width: 360px; max-width: 440px">
-          <q-card-section>
-            <div class="text-h6">Запись на {{ selectedDate }}, {{ selectedTime }}</div>
-            <div class="text-caption text-grey-7 q-mt-xs">
-              {{ publicAdmin?.businessName || publicAdmin?.adminName }}
+          <q-card-section class="row items-start justify-between q-pb-none">
+            <div>
+              <div class="text-h6">Запись на {{ selectedDate }}, {{ selectedTime }}</div>
+              <div class="text-caption text-grey-7 q-mt-xs">
+                {{ publicAdmin?.businessName || publicAdmin?.adminName }}
+              </div>
             </div>
+            <q-btn icon="close" flat round dense aria-label="Закрыть" :disable="submitting" @click="closeDialog" />
           </q-card-section>
 
           <q-form @submit="dialogStep === 1 ? requestCode() : confirmBooking()">
