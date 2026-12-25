@@ -99,7 +99,10 @@
               :color="selectedHours[hour - 1] ? 'primary' : 'grey-8'"
               :label="`${String(hour - 1).padStart(2, '0')}:00`"
               :disable="isPastHour(hour - 1)"
-              :class="{ 'past-hour': isPastHour(hour - 1) }"
+              :class="{
+                'hour-selected': selectedHours[hour - 1],
+                'past-hour': isPastHour(hour - 1),
+              }"
               @click="selectedHours[hour - 1] = !selectedHours[hour - 1]"
             />
           </div>
@@ -232,11 +235,11 @@ function isSelected(date: string) {
 
 function isPastHour(hour: number): boolean {
   if (!selectedDates.value.length) return false;
-  return selectedDates.value.some((date) => {
-    if (date < todayKey) return true;
-    if (date > todayKey) return false;
-    return hour <= today.getHours();
-  });
+  const includesToday = selectedDates.value.includes(todayKey);
+  const includesFutureDate = selectedDates.value.some((date) => date > todayKey);
+  if (includesToday && includesFutureDate) return false;
+  if (!includesToday) return false;
+  return hour <= today.getHours();
 }
 
 function toggleDate(date: string) {
@@ -252,7 +255,10 @@ function hoursForSelectedDates(): boolean[] {
     if (!isSelected(day.date)) continue;
     const start = Number(day.startTime.slice(0, 2));
     const end = Number(day.endTime.slice(0, 2));
-    for (let hour = start; hour < end && hour < 23; hour++) hours[hour] = true;
+    for (let hour = start; hour < end && hour < 23; hour++) {
+      if (day.date === todayKey && hour <= today.getHours()) continue;
+      hours[hour] = true;
+    }
   }
   return hours;
 }
@@ -340,13 +346,20 @@ function applyDayDialog() {
     return;
   }
 
-  const range = {
-    startTime: `${pad(chosen[0])}:00`,
-    endTime: `${pad(chosen[chosen.length - 1] + 1)}:00`,
-  };
+  const rangeFor = (hours: number[]) => ({
+    startTime: `${pad(hours[0])}:00`,
+    endTime: `${pad(hours[hours.length - 1] + 1)}:00`,
+  });
+  const todayHours = chosen.filter((hour) => hour > today.getHours());
+  const selectedDayPayload = selectedDates.value.flatMap((date) => {
+    if (date === todayKey) {
+      return todayHours.length ? [{ date, ...rangeFor(todayHours) }] : [];
+    }
+    return [{ date, ...rangeFor(chosen) }];
+  });
   const nextDays = sortDays([
     ...days.value.filter((day) => !isSelected(day.date)),
-    ...selectedDates.value.map((date) => ({ date, ...range })),
+    ...selectedDayPayload,
   ]);
   const payload: SchedulePayload = {
     format: dialogFormat.value,
@@ -537,6 +550,17 @@ onMounted(load);
   min-width: 0;
   padding: 4px 2px;
   font-size: 0.75rem;
+}
+
+.hour-grid .q-btn.hour-selected {
+  background: var(--q-primary) !important;
+  color: white !important;
+  border: 2px solid white !important;
+}
+
+.hour-grid .q-btn:not(.hour-selected) {
+  background: transparent !important;
+  border: 2px solid currentColor !important;
 }
 
 @media (max-width: 600px) {

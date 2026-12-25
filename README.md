@@ -50,7 +50,7 @@
 
 #### Принудительное удаление занятий
 
-![Модалка принудительного удаления занятий](docs/screenshots/schedule-force-modal-mobile.png)
+![Модалка принудительного удаления занятий](docs/screenshots/schedule-force-modal-mobile.jpeg)
 
 </details>
 
