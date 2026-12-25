@@ -5,7 +5,7 @@
 Стек: **NestJS 11 + SQLite (`better-sqlite3`) + Quasar 2 (Vue 3 / Vite)**.
 Тестовый код подтверждения телефона: **0000**.
 
-Документация: [сборка, конфигурация и сценарии использования](docs/GUIDE.md) · [webhook и логи доставки](docs/WEBHOOKS.md).
+Документация: [сборка, конфигурация и сценарии использования](docs/GUIDE.md) · [webhook и логи доставки](docs/WEBHOOKS.md) · [Swagger / OpenAPI-превью для GitHub](docs/SWAGGER.md).
 
 <details>
 <summary>Скриншоты основных экранов (мобильная версия, вертикальная ориентация)</summary>

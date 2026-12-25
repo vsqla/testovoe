@@ -6,6 +6,13 @@
 
 Есть три места, в зависимости от того, что нужно проверить:
 
+<details>
+<summary>Пример консоли локального mock-webhook</summary>
+
+![Консоль mock-webhook](screenshots/mock-webhook-console.png)
+
+</details>
+
 | Источник | Что содержит | Как посмотреть |
 | --- | --- | --- |
 | **`mock-webhook/received.jsonl`** | Все запросы, которые принял локальный приёмник: дата приёма, заголовки `X-Event`, `X-Delivery-Id`, `X-Signature` и полный JSON payload | `Get-Content mock-webhook\received.jsonl -Tail 20` (PowerShell) или `GET http://localhost:4000/events` |
