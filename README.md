@@ -1,9 +1,58 @@
 # Сервис онлайн-записи (прототип)
 
+> Предупреждаю: почти всё здесь написано нейросетью (и я не предполагаю, что вы будете это читать). Сборка и запуск классические для веб-приложений, для документации апи используется swagger. Скриншоты тоже наделал агент, приятного просмотра
+
 Стек: **NestJS 11 + SQLite (`better-sqlite3`) + Quasar 2 (Vue 3 / Vite)**.
 Тестовый код подтверждения телефона: **0000**.
 
 Документация: [сборка, конфигурация и сценарии использования](docs/GUIDE.md) · [webhook и логи доставки](docs/WEBHOOKS.md).
+
+<details>
+<summary>Скриншоты основных экранов (мобильная версия, вертикальная ориентация)</summary>
+
+### Главная
+
+![Главная страница](docs/screenshots/home-mobile.png)
+
+### Календарь записи
+
+![Календарь записи](docs/screenshots/booking-calendar-mobile.png)
+
+### Расписание преподавателя
+
+![Расписание преподавателя](docs/screenshots/admin-schedule-mobile.png)
+
+### Записи преподавателя
+
+![Записи преподавателя](docs/screenshots/admin-bookings-mobile.png)
+
+### Записи клиента
+
+![Записи клиента](docs/screenshots/client-bookings-mobile.png)
+
+### Модалки
+
+#### Запись на занятие
+
+![Модалка записи на занятие](docs/screenshots/booking-details-modal-mobile.png)
+
+#### Подтверждение кодом
+
+![Модалка подтверждения кодом](docs/screenshots/booking-otp-modal-mobile.png)
+
+#### Отмена записи
+
+![Модалка отмены записи](docs/screenshots/cancel-booking-modal-mobile.png)
+
+#### Редактирование занятий преподавателя
+
+![Модалка редактирования занятий](docs/screenshots/schedule-edit-modal-mobile.png)
+
+#### Принудительное удаление занятий
+
+![Модалка принудительного удаления занятий](docs/screenshots/schedule-force-modal-mobile.png)
+
+</details>
 
 ## Запуск одним процессом (рекомендуется)
 
