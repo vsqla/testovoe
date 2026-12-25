@@ -137,6 +137,10 @@ body,
     column-gap: 12px;
   }
 
+  .auth-dialog-card form .phone-field {
+    grid-column: 1 / -1;
+  }
+
   .register-dialog-card form .q-card__actions,
   .auth-dialog-card form .q-card__actions {
     grid-column: 1 / -1;

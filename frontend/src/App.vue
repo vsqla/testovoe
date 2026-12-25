@@ -2,16 +2,16 @@
   <q-layout view="lHh Lpr lFf">
     <q-header v-if="!isHome" class="text-white bg-transparent">
       <q-toolbar >
-        <q-toolbar-title class="row items-center">
-          <q-btn class="q-mr-sm"v-if="auth.adminToken || auth.clientToken" icon="logout" outline @click="logout" />
-          <div>{{ displayName || 'Онлайн-запись' }}</div>
-        </q-toolbar-title>
-
         <template v-if="!isHome && auth.adminToken">
-          <q-btn class="q-ml-sm" outline label="Расписание" to="/admin/schedule" />
-          <q-btn class="q-ml-sm" outline label="Записи" to="/admin/bookings" />
+          <q-btn class="q-mr-sm" outline label="Расписание" to="/admin/schedule" />
+          <q-btn class="q-mr-sm" outline label="Записи" to="/admin/bookings" />
         </template>
-        <q-btn class="q-ml-sm" v-if="!isHome && auth.clientToken" flat dense label="Мои записи" to="/client/bookings" />
+        <q-btn class="q-mr-sm" v-if="!isHome && auth.clientToken" flat dense label="Мои записи" to="/client/bookings" />
+        <q-space/>
+        <div class="row items-center no-wrap" style="flex-shrink: 0">
+          <div>{{ displayName || 'Онлайн-запись' }}</div>
+          <q-btn class="q-ml-sm"v-if="auth.adminToken || auth.clientToken" icon="logout" outline @click="logout" />
+        </div>
       </q-toolbar>
     </q-header>
 

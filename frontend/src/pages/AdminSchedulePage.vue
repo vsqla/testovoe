@@ -1,16 +1,16 @@
 <template>
   <q-page class="schedule-page q-pa-sm">
     <div class="schedule-wrap">
-      <div class="row items-center justify-between q-mb-sm">
+      <!-- <div class="row items-center justify-between q-mb-sm">
         <div class="text-h5">Расписание</div>
-      </div>
+      </div> -->
 
       <q-card flat bordered>
         <q-card-section>
-          <div class="row items-center justify-between q-mb-sm">
-            <q-btn flat dense icon="chevron_left" @click="changeMonth(-1)" />
+          <div class="row items-center justify-center q-mb-sm" style="gap:.5rem">
+            <q-btn outline dense icon="chevron_left" @click="changeMonth(-1)" />
             <div class="text-h6">{{ monthTitle }}</div>
-            <q-btn flat dense icon="chevron_right" @click="changeMonth(1)" />
+            <q-btn outline dense icon="chevron_right" @click="changeMonth(1)" />
           </div>
 
           <div class="calendar-grid weekdays">
@@ -278,7 +278,8 @@ onMounted(load);
 
 .day-number {
   font-weight: 700;
-  font-size: clamp(0.75rem, 2vw, 1rem);
+  opacity: .7;
+  font-size: clamp(.75rem, 4vw, 3rem);
 }
 
 .range-count {
