@@ -1,47 +1,57 @@
 <template>
-  <q-page class="q-py-md">
-    <div class="q-mx-auto" style="max-width: 900px">
+  <q-page class="client-bookings-page q-py-md">
+    <div class="q-mx-auto bookings-container" style="max-width: 900px">
       <div class="row items-center q-mb-md">
-        <q-btn outline dense icon="refresh" label="Обновить" @click="load" />
+        <q-checkbox v-model="showPast" dark label="Показывать прошедшие" />
       </div>
 
       <q-inner-loading :showing="loading">
         <q-spinner size="32px" color="teal" />
       </q-inner-loading>
 
-      <q-list v-if="!loading" bordered separator class="rounded-borders">
-        <q-item v-for="b in bookings" :key="b.id">
-          <q-item-section>
-            <q-item-label class="text-weight-medium">
-              {{ b.date }} · {{ b.startTime }}–{{ b.endTime }}
-            </q-item-label>
-            <q-item-label caption>
-              {{ b.businessName || b.adminName }} ({{ b.adminName }})
-            </q-item-label>
-          </q-item-section>
-          <q-item-section side>
-            <div class="row items-center q-gutter-sm">
-              <q-badge :color="b.status === 'confirmed' ? 'positive' : 'grey-6'">
-                {{ b.status === 'confirmed' ? 'Подтверждена' : 'Отменена' }}
-              </q-badge>
+      <div v-if="!loading" class="booking-cards">
+        <q-card v-for="b in visibleBookings" :key="b.id" flat bordered class="booking-card">
+          <q-card-section>
+            <div class="text-h6">
+              {{ b.date }} · {{ b.startTime }}
+            </div>
+            <div class="row items-center no-wrap q-mt-xs">
+              <span>{{ b.businessName || b.adminName }} ({{ b.adminName }})</span>
               <q-btn
-                v-if="b.status === 'confirmed'"
-                flat
                 dense
-                color="negative"
-                label="Отменить"
-                @click="confirmCancel(b)"
+                round
+                size="sm"
+                icon="open_in_new"
+                outline
+                class="q-ml-sm"
+                aria-label="Перейти на страницу записи к преподавателю"
+                @click="openCalendar(b.slug)"
               />
             </div>
-          </q-item-section>
-        </q-item>
+          </q-card-section>
+          <q-card-actions v-if="isFutureBooking(b) && b.status === 'confirmed'" align="right">
+            <q-badge :color="b.status === 'confirmed' ? 'positive' : 'grey-6'">
+              {{ b.status === 'confirmed' ? 'Подтверждена' : 'Отменена' }}
+            </q-badge>
+            <q-btn class="q-ml-sm" outline color="negative" label="x" @click="confirmCancel(b)" />
+          </q-card-actions>
+          <q-card-section v-else class="q-py-sm">
+            <q-badge :color="b.status === 'confirmed' ? 'positive' : 'grey-6'">
+              {{ b.status === 'confirmed' ? 'Подтверждена' : 'Отменена' }}
+            </q-badge>
+          </q-card-section>
+        </q-card>
 
-        <q-item v-if="!bookings.length">
-          <q-item-section class="text-grey-7">
+        <q-card v-if="!visibleBookings.length" flat bordered class="booking-card">
+          <q-card-section class="text-grey-7">
             У вас пока нет записей. Перейдите по ссылке от мастера, чтобы записаться.
-          </q-item-section>
-        </q-item>
-      </q-list>
+          </q-card-section>
+        </q-card>
+      </div>
+    </div>
+
+    <div class="refresh-footer">
+      <q-btn outline icon="refresh" label="Обновить" class="full-width" @click="load" />
     </div>
 
     <q-dialog v-model="cancelDialog" persistent>
@@ -52,13 +62,12 @@
         </q-card-section>
         <q-card-section>
           <template v-if="cancelTarget">
-            {{ cancelTarget.date }} в {{ cancelTarget.startTime }} ·
-            {{ cancelTarget.businessName || cancelTarget.adminName }}. Место снова станет доступным.
+            {{ cancelTarget.date }} в {{ cancelTarget.startTime }}<br />
+            {{ cancelTarget.businessName || cancelTarget.adminName }}
           </template>
         </q-card-section>
         <q-card-actions align="right">
-          <q-btn flat label="Отмена" color="primary" :disable="cancelling" @click="cancelDialog = false" />
-          <q-btn flat label="Отменить запись" color="negative" :loading="cancelling" @click="cancelBooking" />
+          <q-btn outline label="Отменить запись" color="negative" :loading="cancelling" @click="cancelBooking" />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -66,17 +75,33 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { Notify } from 'quasar';
+import { useRouter } from 'vue-router';
 import { api, errorMessage } from '@/services/api';
 import { applyToken } from '@/stores/auth';
 import type { Booking } from '@/types';
 
 const loading = ref(true);
 const bookings = ref<Booking[]>([]);
+const showPast = ref(false);
 const cancelDialog = ref(false);
 const cancelTarget = ref<Booking | null>(null);
 const cancelling = ref(false);
+const router = useRouter();
+
+const visibleBookings = computed(() =>
+  showPast.value ? bookings.value : bookings.value.filter(isFutureBooking),
+);
+
+function isFutureBooking(booking: Booking): boolean {
+  const end = new Date(`${booking.date}T${booking.endTime}:00`);
+  return end.getTime() >= Date.now();
+}
+
+function openCalendar(slug: string) {
+  void router.push(`/book/${slug}`);
+}
 
 async function load() {
   loading.value = true;
@@ -118,5 +143,43 @@ onMounted(load);
 <style scoped>
 .cancel-dialog-card {
   width: min(440px, calc(100vw - 24px));
+}
+
+.bookings-container {
+  padding: 0 16px 72px;
+}
+
+.booking-cards {
+  display: grid;
+  gap: 16px;
+}
+
+.booking-card {
+  background: rgba(18, 18, 18, 0.58);
+  color: white;
+  border: 2px solid white;
+  border-radius: 0;
+  min-width: 0;
+}
+
+.refresh-footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  padding: 8px 16px;
+  background: rgba(18, 18, 18, 0.92);
+  border-top: 1px solid white;
+}
+
+@media (max-width: 599px) {
+  .bookings-container {
+    padding-inline: 8px;
+  }
+
+  .refresh-footer {
+    padding-inline: 8px;
+  }
 }
 </style>

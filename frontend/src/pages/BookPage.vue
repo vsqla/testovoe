@@ -60,11 +60,13 @@
       </template>
 
       <q-dialog v-model="dialog" persistent>
-        <q-card class="booking-dialog-card">
-          <q-card-section class="row items-start justify-between q-pb-none">
+        <q-card class="booking-dialog-card" :class="{ 'otp-style-card': dialogStep === 2 && !loggedIn }">
+          <q-card-section class="row items-start justify-between" :class="dialogStep === 2 && !loggedIn ? 'q-pa-xs' : 'q-pb-none'">
             <div>
-              <div class="text-h6">Запись на занятие</div>
-              <div class="text-caption text-grey-7 q-mt-xs">
+              <div :class="dialogStep === 2 && !loggedIn ? 'text-h5' : 'text-h6'">
+                {{ dialogStep === 2 && !loggedIn ? 'Введите код из SMS' : 'Запись на занятие' }}
+              </div>
+              <div v-if="dialogStep !== 2 || loggedIn" class="text-caption text-grey-7 q-mt-xs">
                 {{ publicAdmin?.businessName || publicAdmin?.adminName }}
               </div>
             </div>
@@ -93,29 +95,34 @@
                 />
               </template>
               <template v-else>
-                <q-banner rounded class="bg-blue-1 text-primary">
-                  Введите тестовый код подтверждения: <b>0000</b>
-                </q-banner>
-                <q-input
-                  v-model="code"
-                  label="Код из SMS"
-                  outlined
-                  dense
-                  maxlength="4"
-                  autofocus
-                  :rules="[(v: string) => v.length === 4 || 'Введите 4 цифры']"
-                />
+                <div class="otp-input-row">
+                  <input
+                    v-for="(_, index) in codeDigits"
+                    :key="index"
+                    ref="codeInputs"
+                    class="otp-input"
+                    :value="codeDigits[index]"
+                    inputmode="numeric"
+                    autocomplete="one-time-code"
+                    maxlength="1"
+                    @input="onCodeInput(index, $event)"
+                    @keydown="onCodeKeydown(index, $event)"
+                    @paste="onCodePaste"
+                  />
+                </div>
+                <div class="text-caption text-center">Тестовый код: <b>0000</b></div>
               </template>
             </q-card-section>
 
-            <q-card-actions align="right">
-              <q-btn flat label="Отмена" color="grey-7" @click="closeDialog" :disable="submitting" />
+            <q-card-actions :align="dialogStep === 2 && !loggedIn ? 'center' : 'right'">
+              <q-btn v-if="dialogStep !== 2 || loggedIn" outline label="Отмена" @click="closeDialog" :disable="submitting" />
               <q-btn
                 unelevated
                 color="primary"
                 type="submit"
                 :label="loggedIn ? 'Записаться' : (dialogStep === 1 ? 'Получить код' : 'Подтвердить запись')"
                 :loading="submitting"
+                :disable="dialogStep === 2 && codeDigits.join('').length !== 4"
               />
             </q-card-actions>
           </q-form>
@@ -126,14 +133,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, nextTick, onMounted, reactive, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { Notify } from 'quasar';
 import { api, errorMessage } from '@/services/api';
 import { applyToken, auth, clearSession, setSession } from '@/stores/auth';
 import type { DaySlots, PublicAdmin } from '@/types';
 
 const route = useRoute();
+const router = useRouter();
 const slug = String(route.params.slug);
 const loading = ref(true);
 const publicAdmin = ref<PublicAdmin | null>(null);
@@ -145,6 +153,8 @@ const dialog = ref(false);
 const dialogStep = ref<1 | 2>(1);
 const submitting = ref(false);
 const code = ref('');
+const codeDigits = ref(['', '', '', '']);
+const codeInputs = ref<HTMLInputElement[]>([]);
 const bookingForm = reactive({ firstName: '', lastName: '', phone: '' });
 const loggedIn = computed(() => !!auth.clientToken);
 
@@ -209,6 +219,7 @@ async function openBooking(start: string) {
   selectedTime.value = start;
   dialogStep.value = 1;
   code.value = '';
+  codeDigits.value = ['', '', '', ''];
   if (loggedIn.value && !auth.clientUser) {
     try {
       applyToken('client');
@@ -225,11 +236,43 @@ function closeDialog() {
   dialog.value = false;
 }
 
+function syncCode() {
+  code.value = codeDigits.value.join('');
+}
+
+function onCodeInput(index: number, event: Event) {
+  const value = (event.target as HTMLInputElement).value.replace(/\D/g, '').slice(-1);
+  codeDigits.value[index] = value;
+  syncCode();
+  if (value && index < 3) codeInputs.value[index + 1]?.focus();
+}
+
+function onCodeKeydown(index: number, event: KeyboardEvent) {
+  if (event.key === 'Backspace' && !codeDigits.value[index] && index > 0) {
+    codeInputs.value[index - 1]?.focus();
+  }
+  if (event.key === 'ArrowLeft' && index > 0) codeInputs.value[index - 1]?.focus();
+  if (event.key === 'ArrowRight' && index < 3) codeInputs.value[index + 1]?.focus();
+}
+
+async function onCodePaste(event: ClipboardEvent) {
+  event.preventDefault();
+  const pasted = event.clipboardData?.getData('text').replace(/\D/g, '').slice(0, 4) ?? '';
+  codeDigits.value = Array.from({ length: 4 }, (_, index) => pasted[index] ?? '');
+  syncCode();
+  await nextTick();
+  codeInputs.value[Math.min(pasted.length, 3)]?.focus();
+}
+
 async function requestCode() {
   submitting.value = true;
   try {
     await api.requestCode(bookingForm.phone);
+    codeDigits.value = ['', '', '', ''];
+    code.value = '';
     dialogStep.value = 2;
+    await nextTick();
+    codeInputs.value[0]?.focus();
   } catch (error) {
     Notify.create({ type: 'negative', message: errorMessage(error) });
   } finally {
@@ -256,7 +299,7 @@ async function confirmBooking() {
     });
     Notify.create({ type: 'positive', message: 'Вы успешно записаны!' });
     closeDialog();
-    await loadSlots();
+    await router.push('/client/bookings');
   } catch (error) {
     Notify.create({ type: 'negative', message: errorMessage(error) });
     if (errorMessage(error).includes('занят')) await loadSlots();
@@ -280,7 +323,7 @@ async function confirmLoggedInBooking() {
     });
     Notify.create({ type: 'positive', message: 'Вы успешно записаны!' });
     closeDialog();
-    await loadSlots();
+    await router.push('/client/bookings');
   } catch (error) {
     Notify.create({ type: 'negative', message: errorMessage(error) });
     if (errorMessage(error).includes('занят')) await loadSlots();
@@ -297,6 +340,32 @@ onMounted(load);
   width: 440px;
   max-width: calc(100vw - 32px);
   min-width: 0;
+}
+
+.otp-style-card {
+  background: rgba(18, 18, 18, 0.96);
+  color: white;
+  border: 2px solid white;
+  border-radius: 0;
+}
+
+.otp-input-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(48px, 72px));
+  gap: 10px;
+  justify-content: center;
+}
+
+.otp-input {
+  width: 100%;
+  height: 64px;
+  border: 2px solid white;
+  background: #111;
+  color: white;
+  border-radius: 0;
+  text-align: center;
+  font-size: 28px;
+  outline: none;
 }
 
 :deep(.q-date) {
