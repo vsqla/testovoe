@@ -1,8 +1,8 @@
 <template>
   <q-layout view="lHh Lpr lFf">
     <q-header class="text-white bg-transparent">
-      <q-toolbar >
-        <template v-if="!isHome && auth.adminToken">
+      <q-toolbar v-if="auth.adminToken || auth.clientToken">
+        <template v-if="auth.adminToken">
           <q-btn
             class="q-mr-sm"
             :color="isActive('/admin/schedule') ? 'orange' : 'white'"
@@ -19,7 +19,7 @@
           />
         </template>
         <q-btn
-          v-if="!isHome && auth.clientToken"
+          v-if="auth.clientToken"
           class="q-mr-sm"
           :color="isActive('/client/bookings') ? 'orange' : 'white'"
           outline
@@ -27,8 +27,8 @@
           to="/client/bookings"
         />
         <q-space/>
-        <div class="row items-center no-wrap" style="flex-shrink: 0">
-          <div>{{ displayName || 'Онлайн-запись' }}</div>
+        <div v-if="displayName" class="row items-center no-wrap" style="flex-shrink: 0">
+          <div>{{ displayName }}</div>
           <q-btn class="q-ml-sm"v-if="auth.adminToken || auth.clientToken" icon="logout" outline @click="logout" />
         </div>
       </q-toolbar>
@@ -38,7 +38,7 @@
       <router-view />
     </q-page-container>
 
-    <q-footer v-if="auth.adminToken" class="bg-transparent text-white">
+    <q-footer v-if="isActive('/admin/bookings') || isActive('/admin/schedule')" class="bg-transparent text-white">
       <q-toolbar class="justify-center q-pa-xs">
         <q-btn
           outline

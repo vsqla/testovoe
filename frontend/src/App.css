@@ -101,6 +101,52 @@ body,
   color: white !important;
 }
 
+.q-date {
+  max-width: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: #111 !important;
+  color: white !important;
+  border: 2px solid white;
+  box-shadow: none;
+}
+
+.q-date__header,
+.q-date__years,
+.q-date__months {
+  color: white !important;
+}
+
+.q-date__header {
+  background: #111 !important;
+  border-bottom: 1px solid white;
+}
+
+.q-date__content,
+.q-date__calendar,
+.q-date__calendar-weekdays,
+.q-date__calendar-days {
+  width: 100%;
+  max-width: 100%;
+  background: #111 !important;
+  color: white !important;
+}
+
+.q-date__calendar-item,
+.q-date__calendar-item .q-btn,
+.q-date__calendar-weekdays > div {
+  color: white !important;
+}
+
+.q-date__navigation {
+  color: white !important;
+}
+
+.q-date__calendar-item--selected .q-btn {
+  color: white !important;
+  background: #1976d2 !important;
+}
+
 @media (max-width: 600px), (orientation: landscape) and (max-height: 500px) {
   .q-page {
     padding: 8px !important;

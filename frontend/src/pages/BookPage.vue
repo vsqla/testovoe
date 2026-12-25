@@ -8,46 +8,32 @@
       <template v-if="!loading && publicAdmin">
         <q-card flat bordered>
           <q-card-section>
-            <div class="text-h5">{{ publicAdmin.businessName || publicAdmin.adminName }}</div>
-            <div class="text-caption text-grey-7 q-mt-xs">
-              Мастер: {{ publicAdmin.adminName }} ·
-              {{ publicAdmin.schedule.format === 'group' ? `групповая запись, до ${publicAdmin.schedule.maxParticipants} чел.` : 'индивидуальная запись' }}
-              · слот 60 минут
-            </div>
+            <div class="text-h5 text-gray">Запись к:</div>
+            <div class="text-h6">{{ publicAdmin.businessName || publicAdmin.adminName }}</div>
           </q-card-section>
         </q-card>
 
         <div class="row q-col-gutter-md q-mt-md">
           <div class="col-12 col-md-5">
-            <q-card flat bordered>
-              <q-card-section>
-                <div class="text-subtitle1 q-mb-sm">Выберите дату</div>
                 <q-date
                   v-model="selectedDate"
                   mask="YYYY-MM-DD"
                   :options="dateOptions"
                   :locale="ruLocale"
                   minimal
-                  landscape
+                  square
                   class="full-width"
                   @update:model-value="onSelectDate"
                 />
-                <div class="text-caption text-grey-6 q-mt-sm">
-                  <template v-if="selectedScheduleDay">
-                    Рабочие часы {{ selectedDate }}: {{ selectedScheduleDay.startTime }}–{{ selectedScheduleDay.endTime }}
-                  </template>
-                  <template v-else>
-                    Даты и часы записи задаёт мастер
-                  </template>
-                </div>
-              </q-card-section>
-            </q-card>
           </div>
 
           <div class="col-12 col-md-7">
             <q-card flat bordered>
-              <q-card-section>
-                <div class="text-subtitle1 q-mb-sm">Свободное время · {{ selectedDate }}</div>
+              <q-card-section v-if="!selectedDate">
+                <div class="text-h6">Выберите дату</div>
+              </q-card-section>
+              <q-card-section v-else>
+                <div class="text-subtitle1 q-mb-sm">{{ selectedDateString }}</div>
                 <div v-if="!selectedDay?.slots.length" class="text-grey-7">
                   На этот день доступных слотов нет
                 </div>
@@ -56,16 +42,15 @@
                     v-for="slot in selectedDay?.slots || []"
                     :key="slot.start"
                     :disable="slot.available === 0"
-                    :color="slot.available === 0 ? 'grey-6' : 'primary'"
-                    :outline="slot.available > 0"
-                    no-caps
+                    :color="slot.available === 0 ? 'grey-2' : 'white'"
+                    outline
+                    square
                     @click="openBooking(slot.start)"
                   >
-                    {{ slot.start }}–{{ slot.end }}
+                    {{ slot.start }}
                     <q-badge v-if="slot.available > 0" color="positive" class="q-ml-sm">
-                      {{ slot.available > 1 ? `осталось ${slot.available}` : 'свободно' }}
+                      {{slot.available}}
                     </q-badge>
-                    <q-badge v-else color="grey-7" class="q-ml-sm">занято</q-badge>
                   </q-btn>
                 </div>
               </q-card-section>
@@ -75,10 +60,10 @@
       </template>
 
       <q-dialog v-model="dialog" persistent>
-        <q-card style="min-width: 360px; max-width: 440px">
+        <q-card class="booking-dialog-card">
           <q-card-section class="row items-start justify-between q-pb-none">
             <div>
-              <div class="text-h6">Запись на {{ selectedDate }}, {{ selectedTime }}</div>
+              <div class="text-h6">Запись на занятие</div>
               <div class="text-caption text-grey-7 q-mt-xs">
                 {{ publicAdmin?.businessName || publicAdmin?.adminName }}
               </div>
@@ -86,9 +71,15 @@
             <q-btn icon="close" flat round dense aria-label="Закрыть" :disable="submitting" @click="closeDialog" />
           </q-card-section>
 
-          <q-form @submit="dialogStep === 1 ? requestCode() : confirmBooking()">
+          <q-form @submit="loggedIn ? confirmLoggedInBooking() : (dialogStep === 1 ? requestCode() : confirmBooking())">
             <q-card-section class="q-gutter-md">
-              <template v-if="dialogStep === 1">
+              <template v-if="loggedIn">
+                <div class="text-body1">
+                  Хотите записаться на <b>{{ selectedDate }}</b> в <b>{{ selectedTime }}</b>
+                  к <b>{{ publicAdmin?.adminName }}</b>?
+                </div>
+              </template>
+              <template v-else-if="dialogStep === 1">
                 <q-input v-model="bookingForm.firstName" label="Имя" outlined dense :rules="[required]" />
                 <q-input v-model="bookingForm.lastName" label="Фамилия" outlined dense :rules="[required]" />
                 <q-input
@@ -123,7 +114,7 @@
                 unelevated
                 color="primary"
                 type="submit"
-                :label="dialogStep === 1 ? 'Получить код' : 'Подтвердить запись'"
+                :label="loggedIn ? 'Записаться' : (dialogStep === 1 ? 'Получить код' : 'Подтвердить запись')"
                 :loading="submitting"
               />
             </q-card-actions>
@@ -139,7 +130,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { Notify } from 'quasar';
 import { api, errorMessage } from '@/services/api';
-import { applyToken, setSession } from '@/stores/auth';
+import { applyToken, auth, clearSession, setSession } from '@/stores/auth';
 import type { DaySlots, PublicAdmin } from '@/types';
 
 const route = useRoute();
@@ -155,6 +146,7 @@ const dialogStep = ref<1 | 2>(1);
 const submitting = ref(false);
 const code = ref('');
 const bookingForm = reactive({ firstName: '', lastName: '', phone: '' });
+const loggedIn = computed(() => !!auth.clientToken);
 
 const ruLocale = {
   days: 'Воскресенье_Понедельник_Вторник_Среда_Четверг_Пятница_Суббота'.split('_'),
@@ -168,6 +160,8 @@ const selectedScheduleDay = computed(() =>
   publicAdmin.value?.schedule.days.find((d) => d.date === selectedDate.value),
 );
 
+
+const selectedDateString = computed(() => new Date(selectedDate.value).toLocaleDateString('ru-RU'));
 const required = (v: string) => !!v?.trim() || 'Обязательное поле';
 
 function dateOptions(date: string): boolean {
@@ -211,10 +205,19 @@ async function load() {
   }
 }
 
-function openBooking(start: string) {
+async function openBooking(start: string) {
   selectedTime.value = start;
   dialogStep.value = 1;
   code.value = '';
+  if (loggedIn.value && !auth.clientUser) {
+    try {
+      applyToken('client');
+      const { data } = await api.me();
+      setSession('client', auth.clientToken!, data);
+    } catch {
+      clearSession('client');
+    }
+  }
   dialog.value = true;
 }
 
@@ -262,5 +265,49 @@ async function confirmBooking() {
   }
 }
 
+async function confirmLoggedInBooking() {
+  if (!auth.clientUser) return;
+  submitting.value = true;
+  try {
+    applyToken('client');
+    await api.createBooking({
+      slug,
+      date: selectedDate.value,
+      startTime: selectedTime.value,
+      firstName: auth.clientUser.firstName,
+      lastName: auth.clientUser.lastName,
+      phone: auth.clientUser.phone,
+    });
+    Notify.create({ type: 'positive', message: 'Вы успешно записаны!' });
+    closeDialog();
+    await loadSlots();
+  } catch (error) {
+    Notify.create({ type: 'negative', message: errorMessage(error) });
+    if (errorMessage(error).includes('занят')) await loadSlots();
+  } finally {
+    submitting.value = false;
+  }
+}
+
 onMounted(load);
 </script>
+
+<style scoped>
+.booking-dialog-card {
+  width: 440px;
+  max-width: calc(100vw - 32px);
+  min-width: 0;
+}
+
+:deep(.q-date) {
+  max-width: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+@media (max-width: 599px) {
+  .booking-dialog-card {
+    width: calc(100vw - 32px);
+  }
+}
+</style>
