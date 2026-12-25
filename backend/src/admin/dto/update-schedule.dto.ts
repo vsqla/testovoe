@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -38,4 +39,12 @@ export class UpdateScheduleDto {
   @ValidateNested({ each: true })
   @Type(() => ScheduleDayDto)
   days: ScheduleDayDto[];
+
+  @ApiPropertyOptional({
+    example: true,
+    description: 'Подтверждение принудительного удаления занятий с записями учеников',
+  })
+  @IsOptional()
+  @IsBoolean()
+  force?: boolean;
 }

@@ -6,6 +6,7 @@ import type {
   PublicAdmin,
   Schedule,
   User,
+  UserListItem,
 } from '@/types';
 
 export type AuthRole = 'admin' | 'client';
@@ -28,9 +29,11 @@ export function setUnauthorizedHandler(handler: (role: AuthRole | null) => void)
 http.interceptors.response.use(
   (response) => response,
   (error) => {
+    // 403 означает нехватку роли (например, профиль админа ещё не создан),
+    // а не недействительный токен — сессию сбрасываем только на 401.
     if (
       axios.isAxiosError(error) &&
-      (error.response?.status === 401 || error.response?.status === 403) &&
+      error.response?.status === 401 &&
       error.config?.headers?.Authorization
     ) {
       unauthorizedHandler?.(activeRole);
@@ -49,6 +52,8 @@ export function errorMessage(error: unknown): string {
 }
 
 export const api = {
+  users: () => http.get<UserListItem[]>('/users'),
+  deleteUser: (id: number) => http.delete<{ ok: true }>(`/users/${id}`),
   me: () => http.get<User>('/auth/me'),
   authStatus: () =>
     http.get<{ user: User; profileComplete: boolean; hasAdminProfile: boolean }>('/auth/status'),
@@ -79,6 +84,7 @@ export const api = {
     format: 'individual' | 'group';
     maxParticipants?: number;
     days: { date: string; startTime: string; endTime: string }[];
+    force?: boolean;
   }) => http.put<Schedule>('/admin/schedule', data),
   adminBookings: () => http.get<Booking[]>('/admin/bookings'),
 

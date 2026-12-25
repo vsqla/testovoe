@@ -6,11 +6,13 @@ import AdminSchedulePage from '@/pages/AdminSchedulePage.vue';
 import AdminBookingsPage from '@/pages/AdminBookingsPage.vue';
 import BookPage from '@/pages/BookPage.vue';
 import ClientBookingsPage from '@/pages/ClientBookingsPage.vue';
+import UsersPage from '@/pages/UsersPage.vue';
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', component: HomePage },
+    { path: '/users', component: UsersPage },
     { path: '/admin/schedule', component: AdminSchedulePage, meta: { role: 'admin' } },
     { path: '/admin/bookings', component: AdminBookingsPage, meta: { role: 'admin' } },
     { path: '/book/:slug', component: BookPage },

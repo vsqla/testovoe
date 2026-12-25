@@ -6,6 +6,12 @@ export interface User {
   createdAt: string;
 }
 
+export interface UserListItem extends User {
+  isAdmin: boolean;
+}
+
+export type BookingFormat = 'individual' | 'group';
+
 export interface ScheduleDay {
   date: string;
   startTime: string;
@@ -13,7 +19,7 @@ export interface ScheduleDay {
 }
 
 export interface Schedule {
-  format: 'individual' | 'group';
+  format: BookingFormat;
   maxParticipants: number | null;
   slotDurationMinutes: number;
   days: ScheduleDay[];

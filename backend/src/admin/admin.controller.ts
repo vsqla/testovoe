@@ -33,10 +33,11 @@ export class AdminController {
   @ApiOperation({ summary: 'Настроить рабочие календарные даты с часами и формат записи (слот 60 мин)' })
   @ApiResponse({ status: 200, type: ScheduleDto })
   @ApiResponse({ status: 400, description: 'Некорректное расписание' })
+  @ApiResponse({ status: 409, description: 'Есть записи на удаляемые занятия; нужен force' })
   updateSchedule(
     @CurrentUser() user: JwtPayload,
     @Body() dto: UpdateScheduleDto,
-  ): ScheduleDto {
+  ): Promise<ScheduleDto> {
     return this.admin.updateSchedule(user.sub, dto);
   }
 

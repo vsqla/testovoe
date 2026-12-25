@@ -406,4 +406,102 @@ describe('Онлайн-запись (e2e)', () => {
       .set('Authorization', `Bearer ${clientToken}`)
       .expect(403);
   });
+
+  it('защищает удаление занятий с записями и по force шлёт отдельный webhook ученику', async () => {
+    const date = nextWorkday(new Date(), 4);
+    const reg = await request(app.getHttpServer())
+      .post('/api/admin/register')
+      .send({ firstName: 'А', lastName: 'Б', phone: '+79991002030' })
+      .expect(201);
+    const adminToken = reg.body.accessToken as string;
+    const slug = reg.body.slug as string;
+
+    await request(app.getHttpServer())
+      .put('/api/admin/schedule')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ format: 'individual', days: [day(date, '09:00', '15:00')] })
+      .expect(200);
+
+    const clientToken = await authClient('+79993004050', 'Иван', 'Ученик');
+    const booking = await request(app.getHttpServer())
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${clientToken}`)
+      .send({ slug, date, startTime: '11:00', firstName: 'Иван', lastName: 'Ученик', phone: '+79993004050' })
+      .expect(201);
+
+    const webhooksBefore = received.length;
+
+    // Без force удаление запрещено
+    const blocked = await request(app.getHttpServer())
+      .put('/api/admin/schedule')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ format: 'individual', days: [] })
+      .expect(409);
+    expect(blocked.body.message).toContain('записаны ученики');
+    expect(blocked.body.affectedBookings).toEqual([
+      expect.objectContaining({ id: booking.body.id, date, startTime: '11:00', clientPhone: '79993004050' }),
+    ]);
+    expect(received.length).toBe(webhooksBefore);
+
+    // С force записи отменяются и уходят отдельные события для SMS
+    await request(app.getHttpServer())
+      .put('/api/admin/schedule')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ format: 'individual', days: [], force: true })
+      .expect(200);
+
+    const clientBookings = await request(app.getHttpServer())
+      .get('/api/client/bookings')
+      .set('Authorization', `Bearer ${clientToken}`)
+      .expect(200);
+    expect(clientBookings.body.find((b: any) => b.id === booking.body.id).status).toBe('cancelled');
+
+    const smsEvents = received.slice(webhooksBefore).filter((r) => r.event === 'booking.cancelled_by_admin');
+    expect(smsEvents).toHaveLength(1);
+    expect(smsEvents[0].payload).toMatchObject({
+      bookingId: booking.body.id,
+      date,
+      startTime: '11:00',
+      client: { phone: '79993004050', firstName: 'Иван' },
+      status: 'cancelled',
+    });
+  });
+
+  it('список пользователей и удаление работают без авторизации', async () => {
+    const date = nextWorkday(new Date(), 3);
+    const reg = await request(app.getHttpServer())
+      .post('/api/admin/register')
+      .send({ firstName: 'Админ', lastName: 'Тест', phone: '+79991212121' })
+      .expect(201);
+    const adminToken = reg.body.accessToken as string;
+    const slug = reg.body.slug as string;
+    await request(app.getHttpServer())
+      .put('/api/admin/schedule')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ format: 'individual', days: [day(date, '10:00', '14:00')] })
+      .expect(200);
+
+    const clientToken = await authClient('+79991313131', 'Клиент', 'Тест');
+    await request(app.getHttpServer())
+      .post('/api/bookings')
+      .set('Authorization', `Bearer ${clientToken}`)
+      .send({ slug, date, startTime: '10:00', firstName: 'Клиент', lastName: 'Тест', phone: '+79991313131' })
+      .expect(201);
+
+    const list = await request(app.getHttpServer()).get('/api/users').expect(200);
+    const client = list.body.find((u: any) => u.phone === '79991313131');
+    const admin = list.body.find((u: any) => u.phone === '79991212121');
+    expect(client).toMatchObject({ firstName: 'Клиент', isAdmin: false });
+    expect(admin).toMatchObject({ firstName: 'Админ', isAdmin: true });
+
+    await request(app.getHttpServer()).delete(`/api/users/${client.id}`).expect(200);
+    await request(app.getHttpServer()).get('/api/client/bookings').set('Authorization', `Bearer ${clientToken}`).expect(401);
+    await request(app.getHttpServer()).get('/api/users').expect(200).expect((res) => {
+      expect(res.body.some((u: any) => u.id === client.id)).toBe(false);
+    });
+
+    await request(app.getHttpServer()).delete(`/api/users/${admin.id}`).expect(200);
+    await request(app.getHttpServer()).get(`/api/public/${slug}`).expect(404);
+    await request(app.getHttpServer()).delete('/api/users/999999').expect(404);
+  });
 });

@@ -1,10 +1,6 @@
 <template>
   <q-page class="schedule-page q-pa-sm">
     <div class="schedule-wrap">
-      <!-- <div class="row items-center justify-between q-mb-sm">
-        <div class="text-h5">Расписание</div>
-      </div> -->
-
       <q-card flat bordered>
         <q-card-section>
           <div class="row items-center justify-center q-mb-sm" style="gap:.5rem">
@@ -22,12 +18,17 @@
               :key="date.key"
               type="button"
               class="calendar-day"
-              :class="{ 'other-month': date.month !== monthIndex, working: rangesFor(date.key).length }"
-              @click="openDay(date.key)"
+              :class="{
+                'other-month': date.month !== monthIndex,
+                working: !!daysByDate.get(date.key),
+                selected: isSelected(date.key),
+                cursor: date.key === cursorDate,
+              }"
+              @click="toggleDate(date.key)"
             >
               <span class="day-number">{{ date.day }}</span>
-              <span v-if="rangesFor(date.key).length" class="range-count">
-                {{ rangesFor(date.key).length }} {{ rangesFor(date.key).length === 1 ? 'окно' : 'окон' }}
+              <span v-if="daysByDate.get(date.key)" class="range-count">
+                {{ daysByDate.get(date.key)!.startTime }}–{{ daysByDate.get(date.key)!.endTime }}
               </span>
             </button>
           </div>
@@ -37,16 +38,50 @@
       <q-card flat bordered class="q-mt-sm">
         <q-card-section class="q-gutter-sm">
           <div class="text-subtitle2">Формат записи</div>
+
+          <template v-if="!selectedDates.length">
+            <div>Ничего не выбрано. Выберите даты в календаре или пресетом:</div>
+            <div class="row q-gutter-sm">
+              <q-btn outline dense label="5/2 (будни)" @click="applyPreset('5/2')" />
+              <q-btn outline dense label="2/2" @click="applyPreset('2/2')" />
+              <q-btn outline dense label="1/1" @click="applyPreset('1/1')" />
+            </div>
+            <div v-if="cursorDate" class="text-caption text-grey-7">
+              Курсор: {{ cursorDate }} — пресеты 2/2 и 1/1 строятся от этой даты до конца месяца.
+            </div>
+          </template>
+
+          <template v-else>
+            <div>{{ selectedCountLabel }}</div>
+            <div class="row q-gutter-sm">
+              <q-btn outline dense label="Добавить занятия" @click="openDayDialog" />
+              <q-btn outline dense color="negative" label="Сделать выходными" @click="makeDayOff" />
+              <q-btn flat dense label="Сброс выбора" @click="selectedDates = []" />
+            </div>
+          </template>
+        </q-card-section>
+      </q-card>
+    </div>
+
+    <!-- Модалка добавления занятия на выбранные даты -->
+    <q-dialog v-model="dayDialog" maximized>
+      <q-card class="day-dialog-card">
+        <q-card-section class="row items-center justify-between">
+          <div class="text-h6">{{ editDateLabel }}</div>
+          <q-btn icon="close" flat round dense aria-label="Закрыть" v-close-popup />
+        </q-card-section>
+        <q-card-section class="q-gutter-md">
           <q-option-group
-            v-model="form.format"
+            v-model="dialogFormat"
             :options="[
-              { label: 'Индивидуальная запись', value: 'individual' },
-              { label: 'Групповая запись', value: 'group' },
+              { label: 'Индивидуальное занятие', value: 'individual' },
+              { label: 'Групповое занятие', value: 'group' },
             ]"
             type="radio"
+            inline
           />
           <q-input
-            v-if="form.format === 'group'"
+            v-if="dialogFormat === 'group'"
             v-model.number="form.maxParticipants"
             type="number"
             min="1"
@@ -56,21 +91,7 @@
             outlined
             style="max-width: 220px"
           />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn unelevated color="primary" label="Сохранить" :loading="saving" @click="save" />
-        </q-card-actions>
-      </q-card>
-
-    </div>
-
-    <q-dialog v-model="dayDialog" maximized>
-      <q-card class="day-dialog-card">
-        <q-card-section class="row items-center justify-between">
-          <div class="text-h6">{{ editDate }}</div>
-          <q-btn icon="close" flat round dense aria-label="Закрыть" v-close-popup />
-        </q-card-section>
-        <q-card-section class="q-gutter-md">
+          <div class="text-subtitle2">Отметьте часы, в которые пройдёт занятие</div>
           <div class="hour-grid">
             <q-btn
               v-for="hour in 23"
@@ -82,8 +103,39 @@
           </div>
         </q-card-section>
         <q-card-actions align="right">
-          <q-btn flat label="Сделать выходным" color="negative" @click="clearEditDate" />
-          <q-btn unelevated label="Готово" color="primary" @click="applyEditDate" />
+          <q-btn flat label="Отмена" v-close-popup />
+          <q-btn unelevated label="Готово" color="primary" :loading="saving" @click="applyDayDialog" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <!-- Подтверждение принудительного удаления занятий с записями -->
+    <q-dialog v-model="forceDialog" persistent>
+      <q-card class="force-dialog-card">
+        <q-card-section class="row items-start justify-between q-pb-none">
+          <div class="text-h6">Удаление занятий с записями</div>
+          <q-btn icon="close" flat round dense aria-label="Закрыть" @click="cancelForce" />
+        </q-card-section>
+        <q-card-section class="q-gutter-sm">
+          <div class="text-negative">{{ forceError }}</div>
+          <div v-for="booking in affectedPendingBookings" :key="booking.id" class="text-caption">
+            {{ booking.date }} {{ booking.startTime }} — {{ booking.clientFirstName }} {{ booking.clientLastName }} ({{ booking.clientPhone }})
+          </div>
+          <q-checkbox
+            v-model="forceAcknowledged"
+            label="Я понимаю, что записи учеников будут отменены и им уйдёт SMS"
+          />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Отмена" :disable="saving" @click="cancelForce" />
+          <q-btn
+            unelevated
+            color="negative"
+            label="Удалить принудительно"
+            :disable="!forceAcknowledged"
+            :loading="saving"
+            @click="confirmForceSave"
+          />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -95,36 +147,57 @@
 </template>
 
 <script setup lang="ts">
+import axios from 'axios';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { Notify } from 'quasar';
 import { api, errorMessage } from '@/services/api';
 import { applyToken, withAuth } from '@/stores/auth';
-import type { Schedule, ScheduleDay } from '@/types';
+import type { Booking, BookingFormat, Schedule, ScheduleDay } from '@/types';
+
+interface SchedulePayload {
+  format: BookingFormat;
+  maxParticipants?: number;
+  days: ScheduleDay[];
+}
+
+type Preset = '5/2' | '2/2' | '1/1';
 
 const loading = ref(true);
 const saving = ref(false);
 const days = ref<ScheduleDay[]>([]);
-const form = reactive({ format: 'individual' as 'individual' | 'group', maxParticipants: 1 });
+const bookings = ref<Booking[]>([]);
+const form = reactive({ format: 'individual' as BookingFormat, maxParticipants: 1 });
 const today = new Date();
 const year = ref(today.getFullYear());
 const monthIndex = ref(today.getMonth());
-const dayDialog = ref(false);
-const editDate = ref('');
-const editRanges = ref<Array<{ startTime: string; endTime: string }>>([]);
-const selectedHours = ref(Array.from({ length: 23 }, () => false));
+const selectedDates = ref<string[]>([]);
+const cursorDate = ref<string | null>(dateKey(today));
 const weekdayNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+
+const dayDialog = ref(false);
+const dialogFormat = ref<BookingFormat>('individual');
+const selectedHours = ref(Array.from({ length: 23 }, () => false));
+
+const forceDialog = ref(false);
+const forceError = ref('');
+const forceAcknowledged = ref(false);
+let pendingPayload: SchedulePayload | null = null;
+
+const daysByDate = computed(() => new Map(days.value.map((day) => [day.date, day])));
+const selectedCountLabel = computed(() => {
+  const count = selectedDates.value.length;
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  const word = mod10 === 1 && mod100 !== 11 ? 'день' : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? 'дня' : 'дней';
+  return `выбрано ${count} ${word}`;
+});
+const editDateLabel = computed(() =>
+  selectedDates.value.length === 1 ? selectedDates.value[0] : selectedCountLabel.value,
+);
 
 const monthTitle = computed(() =>
   new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(new Date(year.value, monthIndex.value, 1)),
 );
-
-function pad(value: number) {
-  return String(value).padStart(2, '0');
-}
-
-function dateKey(date: Date) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
 
 const calendarDates = computed(() => {
   const first = new Date(year.value, monthIndex.value, 1);
@@ -137,57 +210,199 @@ const calendarDates = computed(() => {
   });
 });
 
+function pad(value: number) {
+  return String(value).padStart(2, '0');
+}
+
+function dateKey(date: Date) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 function changeMonth(delta: number) {
   const next = new Date(year.value, monthIndex.value + delta, 1);
   year.value = next.getFullYear();
   monthIndex.value = next.getMonth();
 }
 
-function rangesFor(date: string) {
-  return days.value.filter((day) => day.date === date).map((day) => ({
-    startTime: day.startTime,
-    endTime: day.endTime,
-  }));
+function isSelected(date: string) {
+  return selectedDates.value.includes(date);
 }
 
-function openDay(date: string) {
-  editDate.value = date;
-  selectedHours.value = Array.from({ length: 23 }, (_, hour) =>
-    rangesFor(date).some((range) => {
-      const start = Number(range.startTime.slice(0, 2));
-      const end = Number(range.endTime.slice(0, 2));
-      return hour >= start && hour < end && hour < 23;
-    }),
-  );
+function toggleDate(date: string) {
+  cursorDate.value = date;
+  if (isSelected(date)) selectedDates.value = selectedDates.value.filter((d) => d !== date);
+  else selectedDates.value = [...selectedDates.value, date];
+}
+
+function hoursForSelectedDates(): boolean[] {
+  const hours = Array.from({ length: 23 }, () => false);
+  for (const day of days.value) {
+    if (!isSelected(day.date)) continue;
+    const start = Number(day.startTime.slice(0, 2));
+    const end = Number(day.endTime.slice(0, 2));
+    for (let hour = start; hour < end && hour < 23; hour++) hours[hour] = true;
+  }
+  return hours;
+}
+
+function openDayDialog() {
+  dialogFormat.value = form.format;
+  selectedHours.value = hoursForSelectedDates();
   dayDialog.value = true;
 }
 
-function applyEditDate() {
-  editRanges.value = [];
-  let start: number | null = null;
-  for (let hour = 0; hour <= 23; hour++) {
-    if (hour < 23 && selectedHours.value[hour] && start === null) start = hour;
-    if (start !== null && (hour === 23 || !selectedHours.value[hour])) {
-      editRanges.value.push({
-        startTime: `${String(start).padStart(2, '0')}:00`,
-        endTime: `${String(hour).padStart(2, '0')}:00`,
-      });
-      start = null;
-    }
-  }
-  days.value = days.value.filter((day) => day.date !== editDate.value);
-  for (const range of editRanges.value) {
-    if (range.startTime && range.endTime) {
-      days.value.push({ date: editDate.value, startTime: range.startTime, endTime: range.endTime });
-    }
-  }
-  days.value.sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
-  dayDialog.value = false;
+function payloadWithDays(nextDays: ScheduleDay[]): SchedulePayload {
+  return {
+    format: form.format,
+    maxParticipants: form.format === 'group' ? form.maxParticipants : undefined,
+    days: nextDays,
+  };
 }
 
-function clearEditDate() {
-  selectedHours.value = Array.from({ length: 23 }, () => false);
-  applyEditDate();
+function sortDays(list: ScheduleDay[]): ScheduleDay[] {
+  return [...list].sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+}
+
+function isSlotCovered(booking: Booking, targetDays: ScheduleDay[]): boolean {
+  const day = targetDays.find((d) => d.date === booking.date);
+  return !!day && booking.startTime >= day.startTime && booking.endTime <= day.endTime;
+}
+
+function affectedBookings(targetDays: ScheduleDay[]): Booking[] {
+  return bookings.value.filter((booking) => booking.status === 'confirmed' && !isSlotCovered(booking, targetDays));
+}
+
+const affectedPendingBookings = computed(() =>
+  pendingPayload ? affectedBookings(pendingPayload.days) : [],
+);
+
+async function saveSchedule(payload: SchedulePayload, force = false): Promise<boolean> {
+  const affected = affectedBookings(payload.days);
+  if (affected.length > 0 && !force) {
+    pendingPayload = payload;
+    forceError.value = `Нельзя удалить занятия, на которые записаны ученики (${affected.length}). Подтвердите удаление с галочкой «Я понимаю».`;
+    forceAcknowledged.value = false;
+    forceDialog.value = true;
+    return false;
+  }
+
+  saving.value = true;
+  try {
+    const data = await withAuth('admin', async () => {
+      applyToken('admin');
+      const { data } = await api.updateSchedule({ ...payload, force });
+      return data;
+    });
+    if (!data) return false;
+    applySchedule(data);
+    bookings.value = (await api.adminBookings()).data;
+    Notify.create({
+      type: 'positive',
+      message: force && affected.length
+        ? `Занятия удалены, отменено записей: ${affected.length}. Уведомления ученикам отправлены.`
+        : 'Расписание сохранено',
+    });
+    return true;
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 409) {
+      pendingPayload = payload;
+      forceError.value = errorMessage(error);
+      forceAcknowledged.value = false;
+      forceDialog.value = true;
+      return false;
+    }
+    Notify.create({ type: 'negative', message: errorMessage(error) });
+    return false;
+  } finally {
+    saving.value = false;
+  }
+}
+
+function applyDayDialog() {
+  const chosen: number[] = [];
+  selectedHours.value.forEach((on, hour) => {
+    if (on) chosen.push(hour);
+  });
+  if (!chosen.length) {
+    Notify.create({ type: 'negative', message: 'Выберите хотя бы один час' });
+    return;
+  }
+
+  const range = {
+    startTime: `${pad(chosen[0])}:00`,
+    endTime: `${pad(chosen[chosen.length - 1] + 1)}:00`,
+  };
+  const nextDays = sortDays([
+    ...days.value.filter((day) => !isSelected(day.date)),
+    ...selectedDates.value.map((date) => ({ date, ...range })),
+  ]);
+  const payload: SchedulePayload = {
+    format: dialogFormat.value,
+    maxParticipants: dialogFormat.value === 'group' ? form.maxParticipants : undefined,
+    days: nextDays,
+  };
+  void saveSchedule(payload).then((ok) => {
+    if (ok) dayDialog.value = false;
+  });
+}
+
+function makeDayOff() {
+  const nextDays = days.value.filter((day) => !isSelected(day.date));
+  void saveSchedule(payloadWithDays(nextDays)).then((ok) => {
+    if (ok) selectedDates.value = [];
+  });
+}
+
+function cancelForce() {
+  forceDialog.value = false;
+  pendingPayload = null;
+  forceAcknowledged.value = false;
+}
+
+async function confirmForceSave() {
+  if (!pendingPayload || !forceAcknowledged.value) return;
+  const ok = await saveSchedule(pendingPayload, true);
+  if (ok) {
+    forceDialog.value = false;
+    pendingPayload = null;
+    forceAcknowledged.value = false;
+    selectedDates.value = [];
+  }
+}
+
+function parseDateKey(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function presetDates(preset: Preset): string[] {
+  const firstOfMonth = new Date(year.value, monthIndex.value, 1);
+  const start = cursorDate.value
+    ? parseDateKey(cursorDate.value)
+    : firstOfMonth.getFullYear() === today.getFullYear() && firstOfMonth.getMonth() === today.getMonth()
+      ? today
+      : firstOfMonth;
+  const end = new Date(year.value, monthIndex.value + 1, 0);
+  const startDay = Math.floor(Date.UTC(start.getFullYear(), start.getMonth(), start.getDate()) / 86400000);
+  const result: string[] = [];
+  for (let date = new Date(firstOfMonth); date <= end; date.setDate(date.getDate() + 1)) {
+    const index = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000) - startDay;
+    if (index < 0) continue;
+    const weekday = date.getDay();
+    let working = false;
+    if (preset === '5/2') working = weekday >= 1 && weekday <= 5;
+    else if (preset === '2/2') working = index % 4 < 2;
+    else working = index % 2 === 0;
+    if (working) result.push(dateKey(date));
+  }
+  return result;
+}
+
+function applyPreset(preset: Preset) {
+  const dates = presetDates(preset);
+  const sameSelection =
+    dates.length === selectedDates.value.length && dates.every((date) => isSelected(date));
+  selectedDates.value = sameSelection ? [] : dates;
 }
 
 function applySchedule(schedule: Schedule) {
@@ -198,35 +413,15 @@ function applySchedule(schedule: Schedule) {
 
 async function load() {
   applyToken('admin');
+  loading.value = true;
   try {
-    const { data } = await api.adminMe();
-    applySchedule(data.schedule);
+    const [{ data: me }, { data: bs }] = await Promise.all([api.adminMe(), api.adminBookings()]);
+    applySchedule(me.schedule);
+    bookings.value = bs;
   } catch (error) {
     Notify.create({ type: 'negative', message: errorMessage(error) });
   } finally {
     loading.value = false;
-  }
-}
-
-async function save() {
-  saving.value = true;
-  try {
-    const data = await withAuth('admin', async () => {
-      applyToken('admin');
-      const { data } = await api.updateSchedule({
-        format: form.format,
-        maxParticipants: form.format === 'group' ? form.maxParticipants : undefined,
-        days: days.value,
-      });
-      return data;
-    });
-    if (!data) return;
-    applySchedule(data);
-    Notify.create({ type: 'positive', message: 'Расписание сохранено' });
-  } catch (error) {
-    Notify.create({ type: 'negative', message: errorMessage(error) });
-  } finally {
-    saving.value = false;
   }
 }
 
@@ -266,6 +461,7 @@ onMounted(load);
   padding: 4px;
   text-align: center;
   overflow: hidden;
+  cursor: pointer;
 }
 
 .calendar-day.other-month {
@@ -274,6 +470,15 @@ onMounted(load);
 
 .calendar-day.working {
   background: #18351f;
+}
+
+.calendar-day.selected {
+  border: 2px solid #ff9800;
+  background: #3b2a10;
+}
+
+.calendar-day.cursor {
+  box-shadow: inset 0 0 0 2px #fff;
 }
 
 .day-number {
@@ -294,11 +499,10 @@ onMounted(load);
   overflow: auto;
 }
 
-.range-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  gap: 8px;
-  align-items: center;
+.force-dialog-card {
+  width: min(560px, calc(100vw - 24px));
+  max-height: 90dvh;
+  overflow: auto;
 }
 
 .hour-grid {
@@ -334,10 +538,6 @@ onMounted(load);
 
   .range-count {
     margin-top: 2px;
-  }
-
-  .range-row {
-    grid-template-columns: 1fr;
   }
 }
 </style>

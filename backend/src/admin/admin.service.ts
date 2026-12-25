@@ -14,6 +14,7 @@ import { isTimeString, isValidDate, timeToMinutes } from '../common/time';
 import { BOOKING_SELECT, BookingJoinRow, toBookingDto } from '../common/booking-row';
 import { BookingDto } from '../common/dto/booking.dto';
 import { ScheduleDto } from '../common/dto/schedule.dto';
+import { WebhooksService } from '../webhooks/webhooks.service';
 import {
   AdminMeResponseDto,
   AdminProfileDto,
@@ -40,6 +41,7 @@ export class AdminService {
     private readonly db: DatabaseService,
     private readonly users: UsersService,
     private readonly jwt: JwtService,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   calendarUrl(slug: string): string {
@@ -166,15 +168,66 @@ export class AdminService {
     };
   }
 
-  updateSchedule(userId: number, dto: UpdateScheduleDto): ScheduleDto {
+  async updateSchedule(userId: number, dto: UpdateScheduleDto): Promise<ScheduleDto> {
     this.validateSchedule(dto);
     const profile = this.getProfileByUserId(userId);
     if (!profile) throw new NotFoundException('Профиль администратора не найден');
 
-    this.db.transaction(() => {
+    const affectedIds = this.db.transaction(() => {
+      const confirmed = this.db.db
+        .prepare(
+          `${BOOKING_SELECT} WHERE b.admin_profile_id = ? AND b.status = 'confirmed'
+           ORDER BY b.slot_date, b.start_time, b.id`,
+        )
+        .all(profile.id) as BookingJoinRow[];
+      const removedBookings = confirmed.filter((row) => !this.isSlotInSchedule(dto, row));
+
+      if (removedBookings.length > 0 && !dto.force) {
+        const preview = removedBookings
+          .slice(0, 5)
+          .map((row) => `${row.slot_date} ${row.start_time}`)
+          .join(', ');
+        throw new ConflictException({
+          message: `Нельзя удалить занятия, на которые записаны ученики (${removedBookings.length}): ${preview}${removedBookings.length > 5 ? ' и др.' : ''}. Подтвердите удаление с флагом force`,
+          affectedBookings: removedBookings.map((row) => ({
+            id: row.id,
+            date: row.slot_date,
+            startTime: row.start_time,
+            clientPhone: row.client_phone,
+          })),
+        });
+      }
+
       this.writeSchedule(profile.id, dto, new Date().toISOString());
+      if (removedBookings.length > 0) {
+        const now = new Date().toISOString();
+        const cancel = this.db.db.prepare(
+          `UPDATE bookings SET status = 'cancelled', cancelled_at = ?
+           WHERE id = ? AND status = 'confirmed'`,
+        );
+        for (const row of removedBookings) cancel.run(now, row.id);
+      }
+      return removedBookings.map((row) => row.id);
     });
+
+    // Отправляем отдельное событие на каждую отменённую бронь после коммита транзакции
+    if (affectedIds.length) {
+      const loadBooking = this.db.db.prepare(`${BOOKING_SELECT} WHERE b.id = ?`);
+      for (const id of affectedIds) {
+        const row = loadBooking.get(id) as BookingJoinRow;
+        await this.webhooks.deliver('booking.cancelled_by_admin', toBookingDto(row));
+      }
+    }
     return this.getSchedule(profile.id);
+  }
+
+  private isSlotInSchedule(dto: UpdateScheduleDto, row: BookingJoinRow): boolean {
+    return dto.days.some(
+      (day) =>
+        day.date === row.slot_date &&
+        row.start_time >= day.startTime &&
+        row.end_time <= day.endTime,
+    );
   }
 
   private validateSchedule(dto: UpdateScheduleDto): void {

@@ -38,6 +38,61 @@ export class UsersService {
       .get(id) as UserRow | undefined;
   }
 
+  findAll(): UserRow[] {
+    return this.db.db
+      .prepare('SELECT * FROM users ORDER BY id DESC')
+      .all() as UserRow[];
+  }
+
+  hasAdminProfile(userId: number): boolean {
+    return !!this.db.db
+      .prepare('SELECT 1 FROM admin_profiles WHERE user_id = ?')
+      .get(userId);
+  }
+
+  remove(id: number): void {
+    this.getByIdOrFail(id);
+    this.db.transaction(() => {
+      const adminIds = (
+        this.db.db
+          .prepare('SELECT id FROM admin_profiles WHERE user_id = ?')
+          .all(id) as Array<{ id: number }>
+      ).map((row) => row.id);
+
+      const bookingIds = (adminIds.length
+        ? this.db.db
+            .prepare(
+              `SELECT id FROM bookings WHERE client_id = ?
+               OR admin_profile_id IN (${adminIds.map(() => '?').join(', ')})`,
+            )
+            .all(id, ...adminIds)
+        : this.db.db.prepare('SELECT id FROM bookings WHERE client_id = ?').all(id)
+      ) as Array<{ id: number }>;
+
+      const deleteDeliveries = this.db.db.prepare(
+        'DELETE FROM webhook_deliveries WHERE booking_id = ?',
+      );
+      for (const booking of bookingIds) deleteDeliveries.run(booking.id);
+
+      if (adminIds.length) {
+        const deleteBookings = this.db.db.prepare(
+          `DELETE FROM bookings WHERE client_id = ?
+           OR admin_profile_id IN (${adminIds.map(() => '?').join(', ')})`,
+        );
+        deleteBookings.run(id, ...adminIds);
+        const deleteSchedules = this.db.db.prepare(
+          `DELETE FROM schedules WHERE admin_profile_id IN (${adminIds.map(() => '?').join(', ')})`,
+        );
+        deleteSchedules.run(...adminIds);
+        this.db.db.prepare('DELETE FROM admin_profiles WHERE user_id = ?').run(id);
+      } else {
+        this.db.db.prepare('DELETE FROM bookings WHERE client_id = ?').run(id);
+      }
+
+      this.db.db.prepare('DELETE FROM users WHERE id = ?').run(id);
+    });
+  }
+
   getByIdOrFail(id: number): UserRow {
     const user = this.findById(id);
     if (!user) throw new NotFoundException('Пользователь не найден');

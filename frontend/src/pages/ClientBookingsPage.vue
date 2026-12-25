@@ -2,9 +2,7 @@
   <q-page class="q-py-md">
     <div class="q-mx-auto" style="max-width: 900px">
       <div class="row items-center q-mb-md">
-        <div class="text-h5">Мои записи</div>
-        <q-space />
-        <q-btn flat dense icon="refresh" label="Обновить" @click="load" />
+        <q-btn outline dense icon="refresh" label="Обновить" @click="load" />
       </div>
 
       <q-inner-loading :showing="loading">

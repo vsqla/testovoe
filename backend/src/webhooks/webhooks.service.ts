@@ -3,7 +3,11 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
 import { BookingDto } from '../common/dto/booking.dto';
 
-export type WebhookEvent = 'booking.created' | 'booking.cancelled';
+export type WebhookEvent =
+  | 'booking.created'
+  | 'booking.cancelled'
+  // Отдельное событие для SMS-уведомления ученика об отмене занятия администратором (force)
+  | 'booking.cancelled_by_admin';
 
 export interface WebhookPayload {
   event: WebhookEvent;

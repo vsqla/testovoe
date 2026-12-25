@@ -16,8 +16,8 @@
           outlined
           :rules="[(v: string) => !!v || 'Укажите телефон']"
         />
-        <q-card-actions class="q-px-none justify-between">
-          <q-btn outline label="Регистрация" @click="openRegister" />
+        <q-card-actions class="q-px-none justify-center">
+          <!-- <q-btn outline label="Регистрация" @click="openRegister" /> -->
           <q-btn outline type="submit" label="Получить код" :loading="loading" />
         </q-card-actions>
       </q-form>
