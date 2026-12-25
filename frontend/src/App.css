@@ -72,6 +72,16 @@ body,
   border-radius: 0 !important;
 }
 
+.q-btn {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.q-btn:hover,
+.q-btn:focus {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
 .q-field__control {
   background: #111;
   color: white;

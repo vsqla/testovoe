@@ -41,8 +41,8 @@
                   <q-btn
                     v-for="slot in selectedDay?.slots || []"
                     :key="slot.start"
-                    :disable="slot.available === 0"
-                    :color="slot.available === 0 ? 'grey-2' : 'white'"
+                    :disable="slot.available === 0 || isPastSlot(slot.start)"
+                    :color="slot.available === 0 || isPastSlot(slot.start) ? 'grey-2' : 'white'"
                     outline
                     square
                     @click="openBooking(slot.start)"
@@ -115,7 +115,6 @@
             </q-card-section>
 
             <q-card-actions :align="dialogStep === 2 && !loggedIn ? 'center' : 'right'">
-              <q-btn v-if="dialogStep !== 2 || loggedIn" outline label="Отмена" @click="closeDialog" :disable="submitting" />
               <q-btn
                 unelevated
                 color="primary"
@@ -174,11 +173,26 @@ const selectedScheduleDay = computed(() =>
 const selectedDateString = computed(() => new Date(selectedDate.value).toLocaleDateString('ru-RU'));
 const required = (v: string) => !!v?.trim() || 'Обязательное поле';
 
+function localIsoDate(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 function dateOptions(date: string): boolean {
   const iso = date.replace(/\//g, '-'); // QDate передаёт options в формате YYYY/MM/DD
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localIsoDate();
   if (iso < today) return false;
-  return !!publicAdmin.value?.schedule.days.some((d) => d.date === iso);
+  const scheduleDay = publicAdmin.value?.schedule.days.find((d) => d.date === iso);
+  if (!scheduleDay) return false;
+  if (iso !== today) return true;
+  return new Date(`${iso}T${scheduleDay.endTime}:00`).getTime() > Date.now();
+}
+
+function isPastSlot(startTime: string): boolean {
+  if (!selectedDate.value) return false;
+  return new Date(`${selectedDate.value}T${startTime}:00`).getTime() <= Date.now();
 }
 
 async function onSelectDate(date: string) {
@@ -197,8 +211,9 @@ async function onSelectDate(date: string) {
 async function loadSlots() {
   const { data } = await api.publicSlots(slug, {});
   days.value = data.days;
-  if (!days.value.some((d) => d.date === selectedDate.value)) {
-    selectedDate.value = days.value.find((d) => d.workingDay)?.date || days.value[0]?.date || '';
+  if (!dateOptions(selectedDate.value) || !days.value.some((d) => d.date === selectedDate.value)) {
+    selectedDate.value =
+      days.value.find((d) => d.workingDay && dateOptions(d.date))?.date || '';
   }
 }
 
@@ -216,6 +231,7 @@ async function load() {
 }
 
 async function openBooking(start: string) {
+  if (isPastSlot(start)) return;
   selectedTime.value = start;
   dialogStep.value = 1;
   code.value = '';

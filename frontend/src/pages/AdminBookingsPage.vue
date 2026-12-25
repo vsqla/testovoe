@@ -5,24 +5,24 @@
       <q-inner-loading :showing="loading">
         <q-spinner size="32px" color="primary" />
       </q-inner-loading>
-      <q-list v-if="!loading" bordered separator class="bg-white rounded-borders">
-        <q-item v-for="b in bookings" :key="b.id">
-          <q-item-section>
-            <q-item-label>{{ b.date }} · {{ b.startTime }}–{{ b.endTime }}</q-item-label>
-            <q-item-label caption>
+      <div v-if="!loading" class="admin-booking-cards">
+        <q-card v-for="b in bookings" :key="b.id" flat bordered class="admin-booking-card">
+          <q-card-section>
+            <div class="text-h6">{{ b.date }} · {{ b.startTime }}–{{ b.endTime }}</div>
+            <div class="q-mt-xs">
               {{ b.clientLastName }} {{ b.clientFirstName }} · {{ b.clientPhone }}
-            </q-item-label>
-          </q-item-section>
-          <q-item-section side>
+            </div>
+          </q-card-section>
+          <div class="admin-booking-status">
             <q-badge :color="b.status === 'confirmed' ? 'positive' : 'grey-6'">
               {{ b.status === 'confirmed' ? 'Подтверждена' : 'Отменена' }}
             </q-badge>
-          </q-item-section>
-        </q-item>
-        <q-item v-if="!bookings.length">
-          <q-item-section class="text-grey-7">Записей пока нет</q-item-section>
-        </q-item>
-      </q-list>
+          </div>
+        </q-card>
+        <q-card v-if="!bookings.length" flat bordered class="admin-booking-card">
+          <q-card-section>Записей пока нет</q-card-section>
+        </q-card>
+      </div>
     </div>
   </q-page>
 </template>
@@ -52,3 +52,35 @@ async function load() {
 
 onMounted(load);
 </script>
+
+<style scoped>
+.admin-booking-cards {
+  display: grid;
+  gap: 16px;
+}
+
+.admin-booking-card {
+  position: relative;
+  background: rgba(18, 18, 18, 0.58);
+  color: white;
+  border: 2px solid white;
+  border-radius: 0;
+  min-width: 0;
+}
+
+.admin-booking-card :deep(.q-card__section) {
+  padding-right: 140px;
+}
+
+.admin-booking-status {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+@media (max-width: 599px) {
+  .admin-booking-card :deep(.q-card__section) {
+    padding-right: 112px;
+  }
+}
+</style>

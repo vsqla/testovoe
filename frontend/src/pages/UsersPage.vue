@@ -50,7 +50,6 @@
           {{ target.firstName }} {{ target.lastName }} ({{ target.phone }}) и все связанные записи будут удалены.
         </q-card-section>
         <q-card-actions align="right">
-          <q-btn flat label="Отмена" :disable="deleting" v-close-popup />
           <q-btn unelevated color="negative" label="Удалить" :loading="deleting" @click="confirmDelete" />
         </q-card-actions>
       </q-card>

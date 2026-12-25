@@ -23,7 +23,9 @@
                 working: !!daysByDate.get(date.key),
                 selected: isSelected(date.key),
                 cursor: date.key === cursorDate,
+                past: date.key < todayKey,
               }"
+              :disabled="date.key < todayKey"
               @click="toggleDate(date.key)"
             >
               <span class="day-number">{{ date.day }}</span>
@@ -37,8 +39,6 @@
 
       <q-card flat bordered class="q-mt-sm">
         <q-card-section class="q-gutter-sm">
-          <div class="text-subtitle2">Формат записи</div>
-
           <template v-if="!selectedDates.length">
             <div>Ничего не выбрано. Выберите даты в календаре или пресетом:</div>
             <div class="row q-gutter-sm">
@@ -98,12 +98,13 @@
               :key="hour - 1"
               :color="selectedHours[hour - 1] ? 'primary' : 'grey-8'"
               :label="`${String(hour - 1).padStart(2, '0')}:00`"
+              :disable="isPastHour(hour - 1)"
+              :class="{ 'past-hour': isPastHour(hour - 1) }"
               @click="selectedHours[hour - 1] = !selectedHours[hour - 1]"
             />
           </div>
         </q-card-section>
         <q-card-actions align="right">
-          <q-btn flat label="Отмена" v-close-popup />
           <q-btn unelevated label="Готово" color="primary" :loading="saving" @click="applyDayDialog" />
         </q-card-actions>
       </q-card>
@@ -113,21 +114,21 @@
     <q-dialog v-model="forceDialog" persistent>
       <q-card class="force-dialog-card">
         <q-card-section class="row items-start justify-between q-pb-none">
-          <div class="text-h6">Удаление занятий с записями</div>
+          <div class="text-h6">Удаление занятий</div>
           <q-btn icon="close" flat round dense aria-label="Закрыть" @click="cancelForce" />
         </q-card-section>
         <q-card-section class="q-gutter-sm">
           <div class="text-negative">{{ forceError }}</div>
           <div v-for="booking in affectedPendingBookings" :key="booking.id" class="text-caption">
-            {{ booking.date }} {{ booking.startTime }} — {{ booking.clientFirstName }} {{ booking.clientLastName }} ({{ booking.clientPhone }})
+            {{ booking.date }} {{ booking.startTime }} — {{ booking.clientFirstName }} {{ booking.clientLastName }}
           </div>
           <q-checkbox
             v-model="forceAcknowledged"
-            label="Я понимаю, что записи учеников будут отменены и им уйдёт SMS"
+            dark
+            label="Я понимаю, что записи учеников будут отменены"
           />
         </q-card-section>
         <q-card-actions align="right">
-          <q-btn flat label="Отмена" :disable="saving" @click="cancelForce" />
           <q-btn
             unelevated
             color="negative"
@@ -168,6 +169,7 @@ const days = ref<ScheduleDay[]>([]);
 const bookings = ref<Booking[]>([]);
 const form = reactive({ format: 'individual' as BookingFormat, maxParticipants: 1 });
 const today = new Date();
+const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 const year = ref(today.getFullYear());
 const monthIndex = ref(today.getMonth());
 const selectedDates = ref<string[]>([]);
@@ -228,7 +230,17 @@ function isSelected(date: string) {
   return selectedDates.value.includes(date);
 }
 
+function isPastHour(hour: number): boolean {
+  if (!selectedDates.value.length) return false;
+  return selectedDates.value.some((date) => {
+    if (date < todayKey) return true;
+    if (date > todayKey) return false;
+    return hour <= today.getHours();
+  });
+}
+
 function toggleDate(date: string) {
+  if (date < todayKey) return;
   cursorDate.value = date;
   if (isSelected(date)) selectedDates.value = selectedDates.value.filter((d) => d !== date);
   else selectedDates.value = [...selectedDates.value, date];
@@ -280,7 +292,7 @@ async function saveSchedule(payload: SchedulePayload, force = false): Promise<bo
   const affected = affectedBookings(payload.days);
   if (affected.length > 0 && !force) {
     pendingPayload = payload;
-    forceError.value = `Нельзя удалить занятия, на которые записаны ученики (${affected.length}). Подтвердите удаление с галочкой «Я понимаю».`;
+    forceError.value = `Вы собираетесь отменить занятия, на которые записаны ученики (${affected.length}).`;
     forceAcknowledged.value = false;
     forceDialog.value = true;
     return false;
@@ -479,6 +491,16 @@ onMounted(load);
 
 .calendar-day.cursor {
   box-shadow: inset 0 0 0 2px #fff;
+}
+
+.calendar-day.past,
+.calendar-day:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.past-hour {
+  opacity: 0.35;
 }
 
 .day-number {

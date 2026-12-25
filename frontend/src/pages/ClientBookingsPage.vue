@@ -11,6 +11,23 @@
 
       <div v-if="!loading" class="booking-cards">
         <q-card v-for="b in visibleBookings" :key="b.id" flat bordered class="booking-card">
+          <div class="booking-card-actions">
+            <q-badge outline :color="b.status === 'confirmed' ? 'positive' : 'grey-6'">
+              {{ b.status === 'confirmed' ? 'Подтверждена' : 'Отменена' }}
+            </q-badge>
+            <q-btn
+              v-if="isFutureBooking(b) && b.status === 'confirmed'"
+              class="q-ml-sm"
+              style="min-width: 1.5rem"
+              outline
+              square
+              dense
+              color="negative"
+              label="x"
+              aria-label="Отменить запись"
+              @click="confirmCancel(b)"
+            />
+          </div>
           <q-card-section>
             <div class="text-h6">
               {{ b.date }} · {{ b.startTime }}
@@ -28,17 +45,6 @@
                 @click="openCalendar(b.slug)"
               />
             </div>
-          </q-card-section>
-          <q-card-actions v-if="isFutureBooking(b) && b.status === 'confirmed'" align="right">
-            <q-badge :color="b.status === 'confirmed' ? 'positive' : 'grey-6'">
-              {{ b.status === 'confirmed' ? 'Подтверждена' : 'Отменена' }}
-            </q-badge>
-            <q-btn class="q-ml-sm" outline color="negative" label="x" @click="confirmCancel(b)" />
-          </q-card-actions>
-          <q-card-section v-else class="q-py-sm">
-            <q-badge :color="b.status === 'confirmed' ? 'positive' : 'grey-6'">
-              {{ b.status === 'confirmed' ? 'Подтверждена' : 'Отменена' }}
-            </q-badge>
           </q-card-section>
         </q-card>
 
@@ -155,11 +161,25 @@ onMounted(load);
 }
 
 .booking-card {
+  position: relative;
   background: rgba(18, 18, 18, 0.58);
   color: white;
   border: 2px solid white;
   border-radius: 0;
   min-width: 0;
+}
+
+.booking-card-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  z-index: 1;
+}
+
+.booking-card :deep(.q-card__section) {
+  padding-right: 120px;
 }
 
 .refresh-footer {
@@ -169,8 +189,6 @@ onMounted(load);
   bottom: 0;
   z-index: 10;
   padding: 8px 16px;
-  background: rgba(18, 18, 18, 0.92);
-  border-top: 1px solid white;
 }
 
 @media (max-width: 599px) {
@@ -180,6 +198,10 @@ onMounted(load);
 
   .refresh-footer {
     padding-inline: 8px;
+  }
+
+  .booking-card :deep(.q-card__section) {
+    padding-right: 108px;
   }
 }
 </style>
